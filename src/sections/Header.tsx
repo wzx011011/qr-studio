@@ -27,6 +27,9 @@ export default function Header() {
         </Link>
 
         <nav className="flex items-center gap-2 text-sm">
+          <Button asChild variant="ghost" size="sm">
+            <Link to="/batch">批量生成</Link>
+          </Button>
           {user ? (
             <>
               <Button asChild variant="ghost" size="sm">

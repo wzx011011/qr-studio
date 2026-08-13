@@ -1,15 +1,17 @@
 import { useEffect, useRef, useState } from 'react'
 import { useNavigate } from 'react-router'
 import QRCodeStyling from 'qr-code-styling'
-import { Copy, Trash2, Pencil, ExternalLink, QrCode as QrIcon } from 'lucide-react'
+import { Copy, Trash2, Pencil, ExternalLink, BarChart3, ListChecks, QrCode as QrIcon } from 'lucide-react'
 import { toast } from 'sonner'
 import { listCodes, deleteCode, type QrRecord } from '@/api/codes'
 import { getShareUrl } from '@/lib/share'
 import { ApiError } from '@/lib/http'
 import { useAuth } from '@/context/AuthContext'
-import { CONTENT_TYPE_LABELS } from '@/types/qr'
+import { CONTENT_TYPE_LABELS, type FormDefinition, type FormField } from '@/types/qr'
 import Header from '@/sections/Header'
 import Footer from '@/sections/Footer'
+import CodeStatsDialog from '@/components/CodeStatsDialog'
+import RecordsDialog from '@/components/RecordsDialog'
 import { Card, CardContent } from '@/components/ui/card'
 import { Button } from '@/components/ui/button'
 
@@ -30,6 +32,9 @@ export default function Dashboard() {
   const navigate = useNavigate()
   const [codes, setCodes] = useState<QrRecord[]>([])
   const [loading, setLoading] = useState(true)
+  const [statsId, setStatsId] = useState<string | null>(null)
+  const [recordsId, setRecordsId] = useState<string | null>(null)
+  const [recordsFields, setRecordsFields] = useState<FormField[]>([])
 
   useEffect(() => {
     listCodes()
@@ -116,6 +121,22 @@ export default function Dashboard() {
                     <Button size="sm" variant="outline" onClick={() => onEdit(c)}>
                       <Pencil className="mr-1 h-3.5 w-3.5" /> 编辑
                     </Button>
+                    <Button size="sm" variant="outline" onClick={() => setStatsId(c.id)}>
+                      <BarChart3 className="mr-1 h-3.5 w-3.5" /> 统计
+                    </Button>
+                    {c.type === 'form' && (
+                      <Button
+                        size="sm"
+                        variant="outline"
+                        onClick={() => {
+                          const def = c.content as unknown as FormDefinition | null
+                          setRecordsFields(def?.fields ?? [])
+                          setRecordsId(c.id)
+                        }}
+                      >
+                        <ListChecks className="mr-1 h-3.5 w-3.5" /> 记录
+                      </Button>
+                    )}
                     <Button size="sm" variant="outline" className="text-destructive" onClick={() => onDelete(c)}>
                       <Trash2 className="h-3.5 w-3.5" />
                     </Button>
@@ -126,6 +147,8 @@ export default function Dashboard() {
           </div>
         )}
       </main>
+      <CodeStatsDialog codeId={statsId || ''} open={!!statsId} onOpenChange={(v) => !v && setStatsId(null)} />
+      <RecordsDialog codeId={recordsId || ''} fields={recordsFields} open={!!recordsId} onOpenChange={(v) => !v && setRecordsId(null)} />
       <Footer />
     </div>
   )

@@ -1,4 +1,4 @@
-export type ContentType = 'text' | 'url' | 'wifi' | 'vcard' | 'phone' | 'sms' | 'email' | 'file'
+export type ContentType = 'text' | 'url' | 'wifi' | 'vcard' | 'phone' | 'sms' | 'email' | 'file' | 'form'
 
 export type DotType = 'square' | 'dots' | 'rounded' | 'extra-rounded' | 'classy' | 'classy-rounded'
 export type CornerSquareType = 'square' | 'dot' | 'extra-rounded'
@@ -70,6 +70,7 @@ export const CONTENT_TYPE_LABELS: Record<ContentType, string> = {
   sms: '短信',
   email: '邮箱',
   file: '文件',
+  form: '表单',
 }
 
 export const DEFAULT_CONTENT: ContentState = {
@@ -106,4 +107,23 @@ export interface StylePreset {
   id: string
   name: string
   style: Partial<StyleState>
+}
+
+/** 表单字段类型 */
+export type FormFieldType =
+  | 'text' | 'textarea' | 'number' | 'radio' | 'checkbox'
+  | 'select' | 'date' | 'image' | 'file' | 'signature'
+
+export interface FormField {
+  id: string
+  type: FormFieldType
+  label: string
+  required?: boolean
+  placeholder?: string
+  options?: string[]
+}
+
+/** 表单码的内容定义(存入 qr_codes.content) */
+export interface FormDefinition {
+  fields: FormField[]
 }

@@ -7,6 +7,8 @@ import { getShare, recordScan, type ShareData } from '@/api/share'
 import { ApiError } from '@/lib/http'
 import { formatFileSize } from '@/lib/share'
 import { buildPayload } from '@/lib/qr-payload'
+import FormFiller from '@/components/FormFiller'
+import type { FormDefinition } from '@/types/qr'
 import { Card, CardContent } from '@/components/ui/card'
 import { Button } from '@/components/ui/button'
 
@@ -38,7 +40,7 @@ export default function Share() {
       <div className="mx-auto max-w-lg space-y-4 px-4 py-10">
         {data.title && <h1 className="text-center text-xl font-bold">{data.title}</h1>}
         <Card>
-          <CardContent className="p-5">{renderContent(data)}</CardContent>
+          <CardContent className="p-5">{renderContent(data, code!)}</CardContent>
         </Card>
         <p className="text-center text-xs text-muted-foreground">
           已扫码 {data.scanCount} 次 · 由码力生成
@@ -52,19 +54,24 @@ function Centered({ children }: { children: React.ReactNode }) {
   return <div className="flex min-h-screen items-center justify-center px-4 text-center text-muted-foreground">{children}</div>
 }
 
-function renderContent(d: ShareData) {
+function renderContent(d: ShareData, code: string) {
   const c = d.content
   switch (d.type) {
-    case 'file':
+    case 'file': {
+      const ext = (d.fileName || d.fileUrl || '').toLowerCase().split('.').pop() ?? ''
+      const isVideo = ['mp4', 'webm', 'mov', 'm4v', 'ogv', 'ogg'].includes(ext)
+      const isAudio = ['mp3', 'wav', 'm4a', 'aac', 'flac'].includes(ext)
       return (
         <div className="space-y-4">
           <div className="flex items-center gap-3">
-            <FileText className="h-10 w-10 text-emerald-600" />
+            <FileText className="h-10 w-10 shrink-0 text-emerald-600" />
             <div className="min-w-0">
               <p className="truncate font-medium">{d.fileName || '文件'}</p>
               {d.fileSize != null && <p className="text-xs text-muted-foreground">{formatFileSize(d.fileSize)}</p>}
             </div>
           </div>
+          {isVideo && <video src={d.fileUrl || undefined} controls className="w-full rounded-lg" />}
+          {isAudio && <audio src={d.fileUrl || undefined} controls className="w-full" />}
           <Button asChild className="w-full bg-emerald-600 hover:bg-emerald-700">
             <a href={d.fileUrl || '#'} download={d.fileName || undefined}>
               <Download className="mr-2 h-4 w-4" /> 下载文件
@@ -72,6 +79,7 @@ function renderContent(d: ShareData) {
           </Button>
         </div>
       )
+    }
 
     case 'text':
       return <pre className="whitespace-pre-wrap break-words text-sm">{c?.text}</pre>
@@ -129,6 +137,9 @@ function renderContent(d: ShareData) {
       const payload = c ? buildPayload(c) : ''
       return <ActionButton href={payload} icon={<Mail className="h-4 w-4" />} label={c?.emailTo} action="发送邮件" />
     }
+
+    case 'form':
+      return <FormFiller def={c as unknown as FormDefinition | null} code={code} />
   }
 }
 

@@ -19,3 +19,7 @@ export async function getShare(code: string) {
 export async function recordScan(code: string) {
   return http<{ scanCount: number }>(`/api/share/${code}/scan`, { method: 'POST' })
 }
+
+export async function submitForm(code: string, data: Record<string, unknown>) {
+  return http<{ ok: boolean }>(`/api/share/${code}/submit`, { method: 'POST', body: JSON.stringify(data) })
+}

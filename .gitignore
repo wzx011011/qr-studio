@@ -25,3 +25,6 @@ dist-ssr
 
 # ZCode agent local state
 .zcode/
+
+# FRP 部署文档(含敏感 token,不入库)
+FRP-DEPLOY.md

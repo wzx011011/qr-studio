@@ -2,7 +2,7 @@ import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import QRCodeStyling from 'qr-code-styling'
 import {
   Type, Link2, Wifi, ContactRound, Phone, MessageSquare, Mail, FileText,
-  Download, Copy, ImagePlus, Trash2, History, RotateCcw, Save, LogIn,
+  Download, Copy, ImagePlus, Trash2, History, RotateCcw, Save, LogIn, ClipboardList,
 } from 'lucide-react'
 import { toast } from 'sonner'
 import { Link } from 'react-router'
@@ -26,9 +26,10 @@ import { createCode, updateCode, type QrRecord } from '@/api/codes'
 import { uploadFile } from '@/api/upload'
 import { ApiError } from '@/lib/http'
 import StylePresets from '@/components/StylePresets'
+import FormDesigner from '@/components/FormDesigner'
 import {
   CONTENT_TYPE_LABELS, DEFAULT_CONTENT, DEFAULT_STYLE,
-  type ContentState, type ContentType, type HistoryItem, type StylePreset, type StyleState,
+  type ContentState, type ContentType, type FormDefinition, type HistoryItem, type StylePreset, type StyleState,
 } from '@/types/qr'
 
 const HISTORY_KEY = 'qr-studio-history'
@@ -37,7 +38,7 @@ const EDIT_KEY = 'qr-studio-edit'
 
 const TYPE_ICONS: Record<ContentType, typeof Type> = {
   text: Type, url: Link2, wifi: Wifi, vcard: ContactRound,
-  phone: Phone, sms: MessageSquare, email: Mail, file: FileText,
+  phone: Phone, sms: MessageSquare, email: Mail, file: FileText, form: ClipboardList,
 }
 
 const DOT_TYPES = [
@@ -122,6 +123,7 @@ export default function Generator() {
   const [history, setHistory] = useState<HistoryItem[]>(loadHistory)
   // 云端活码状态
   const [editingId, setEditingId] = useState<string | null>(null)
+  const [formDef, setFormDef] = useState<FormDefinition>({ fields: [] })
   const [savedShareCode, setSavedShareCode] = useState<string | null>(null)
   const [fileMeta, setFileMeta] = useState<{ fileUrl: string; fileName: string; fileSize: number } | null>(null)
   const [saving, setSaving] = useState(false)
@@ -139,7 +141,11 @@ export default function Generator() {
       sessionStorage.removeItem(EDIT_KEY)
       setEditingId(rec.id)
       setSavedShareCode(rec.shareCode)
-      if (rec.content) setContent({ ...DEFAULT_CONTENT, ...rec.content })
+      if (rec.type === 'form') {
+        setFormDef((rec.content as unknown as FormDefinition) ?? { fields: [] })
+      } else if (rec.content) {
+        setContent({ ...DEFAULT_CONTENT, ...rec.content })
+      }
       if (rec.style) setStyle({ ...DEFAULT_STYLE, ...rec.style })
       if (rec.type === 'file' && rec.fileUrl) {
         setFileMeta({ fileUrl: rec.fileUrl, fileName: rec.fileName ?? '', fileSize: rec.fileSize ?? 0 })
@@ -152,7 +158,9 @@ export default function Generator() {
 
   // file 类型的二维码内容 = 分享落地页 URL
   const payload = useMemo(() => {
-    if (content.type === 'file') return savedShareCode ? getShareUrl(savedShareCode) : ''
+    if (content.type === 'file' || content.type === 'form') {
+      return savedShareCode ? getShareUrl(savedShareCode) : ''
+    }
     return buildPayload(content)
   }, [content, savedShareCode])
 
@@ -244,7 +252,7 @@ export default function Generator() {
     try {
       const raw = await qrRef.current?.getRawData('png')
       if (!raw) return
-      const blob = raw instanceof Blob ? raw : new Blob([raw])
+      const blob = raw instanceof Blob ? raw : new Blob([raw as BlobPart])
       const thumb = await blobToDataUrl(blob)
       const item: HistoryItem = {
         id: `${Date.now()}`,
@@ -267,7 +275,13 @@ export default function Generator() {
 
   const handleDownload = async (ext: 'png' | 'jpeg' | 'svg') => {
     if (!payload) {
-      toast.error(content.type === 'file' ? '请先上传文件' : '请先填写二维码内容')
+      toast.error(
+        content.type === 'file'
+          ? '请先上传文件'
+          : content.type === 'form'
+          ? '请先设计字段并保存为活码'
+          : '请先填写二维码内容',
+      )
       return
     }
     await qrRef.current?.download({ name: `qrcode-${Date.now()}`, extension: ext })
@@ -277,13 +291,19 @@ export default function Generator() {
 
   const handleCopy = async () => {
     if (!payload) {
-      toast.error(content.type === 'file' ? '请先上传文件' : '请先填写二维码内容')
+      toast.error(
+        content.type === 'file'
+          ? '请先上传文件'
+          : content.type === 'form'
+          ? '请先设计字段并保存为活码'
+          : '请先填写二维码内容',
+      )
       return
     }
     try {
       const raw = await qrRef.current?.getRawData('png')
       if (!raw) throw new Error('empty')
-      const blob = raw instanceof Blob ? raw : new Blob([raw])
+      const blob = raw instanceof Blob ? raw : new Blob([raw as BlobPart])
       await navigator.clipboard.write([new ClipboardItem({ 'image/png': blob })])
       toast.success('二维码图片已复制到剪贴板')
     } catch {
@@ -329,19 +349,28 @@ export default function Generator() {
       toast.error('请先登录')
       return
     }
-    if (!payload) {
+    const isForm = content.type === 'form'
+    if (isForm) {
+      if (formDef.fields.length === 0) {
+        toast.error('请先添加至少一个表单字段')
+        return
+      }
+    } else if (!payload) {
       toast.error('请先填写内容')
       return
     }
     try {
       setSaving(true)
+      const body = isForm
+        ? { type: 'form' as const, content: formDef as unknown as ContentState, style }
+        : { type: content.type, content, style }
       let shareCode: string
       if (editingId) {
-        const { code } = await updateCode(editingId, { type: content.type, content, style })
+        const { code } = await updateCode(editingId, body)
         shareCode = code.shareCode
         toast.success('活码内容已更新')
       } else {
-        const { code } = await createCode({ type: content.type, content, style })
+        const { code } = await createCode(body)
         setEditingId(code.id)
         shareCode = code.shareCode
         toast.success('已存为活码')
@@ -559,6 +588,19 @@ export default function Generator() {
             )}
           </div>
         )
+      case 'form':
+        return (
+          <div className="space-y-3">
+            {!user ? (
+              <div className="rounded-lg border border-amber-200 bg-amber-50 p-3 text-sm text-amber-700">
+                表单码需要登录。请先 <Link to="/login" className="font-medium underline">登录</Link> 或 <Link to="/register" className="font-medium underline">注册</Link>。
+              </div>
+            ) : (
+              <FormDesigner value={formDef} onChange={setFormDef} />
+            )}
+            <p className="text-xs text-muted-foreground">设计字段,保存为活码后扫码即可填写;二维码不变,字段可随时修改。</p>
+          </div>
+        )
     }
   }
 
@@ -726,7 +768,11 @@ export default function Generator() {
             </div>
             {!payload && (
               <p className="text-center text-xs text-amber-600">
-                {content.type === 'file' ? '上传文件后，二维码将自动生成' : '填写左侧内容后，二维码将实时更新'}
+                {content.type === 'file'
+                  ? '上传文件后，二维码将自动生成'
+                  : content.type === 'form'
+                  ? '设计字段并保存为活码后，二维码将生成'
+                  : '填写左侧内容后，二维码将实时更新'}
               </p>
             )}
             <div className="grid grid-cols-3 gap-2">
@@ -749,9 +795,20 @@ export default function Generator() {
                 </div>
               ) : null
             ) : user ? (
-              <Button variant="outline" className="w-full" onClick={saveToCloud} disabled={saving || !payload}>
+              <Button
+                variant="outline"
+                className="w-full"
+                onClick={saveToCloud}
+                disabled={saving || (content.type === 'form' ? formDef.fields.length === 0 : !payload)}
+              >
                 <Save className="mr-1.5 h-4 w-4" />
-                {saving ? '保存中…' : editingId ? '更新活码内容' : '存为活码（扫码可改）'}
+                {saving
+                  ? '保存中…'
+                  : editingId
+                  ? '更新活码内容'
+                  : content.type === 'form'
+                  ? '生成表单活码'
+                  : '存为活码（扫码可改）'}
               </Button>
             ) : (
               <Button variant="outline" className="w-full" asChild>

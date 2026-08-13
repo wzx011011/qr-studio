@@ -63,5 +63,9 @@ export function buildPayload(c: ContentState): string {
     // file 类型:二维码内容在 Generator 里单独拼成分享 URL(见 /share/:code)
     case 'file':
       return ''
+
+    // form 类型:同 file,二维码内容是分享落地页 URL(见 /share/:code)
+    case 'form':
+      return ''
   }
 }

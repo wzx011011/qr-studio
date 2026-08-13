@@ -4,7 +4,7 @@ import { db } from '../db'
 import type { QrCode } from '../db/schema'
 import { generateId, generateShareCode } from '../lib/share-code'
 
-const ALLOWED_TYPES = ['text', 'url', 'wifi', 'vcard', 'phone', 'sms', 'email', 'file'] as const
+const ALLOWED_TYPES = ['text', 'url', 'wifi', 'vcard', 'phone', 'sms', 'email', 'file', 'form'] as const
 
 const createSchema = z.object({
   type: z.enum(ALLOWED_TYPES),
@@ -93,6 +93,69 @@ export const codesRoutes: FastifyPluginAsync = async (app) => {
       | undefined
     if (!row || row.ownerUserId !== req.user.sub) return reply.code(404).send({ error: '不存在' })
     return { code: toView(row) }
+  })
+
+  // 统计:近 30 天扫码趋势 + 设备占比(仅属主)
+  app.get<{ Params: { id: string } }>('/:id/stats', { onRequest: [app.authenticate] }, async (req, reply) => {
+    const owner = db
+      .prepare('SELECT ownerUserId FROM qr_codes WHERE id = ?')
+      .get(req.params.id) as unknown as { ownerUserId: string } | undefined
+    if (!owner || owner.ownerUserId !== req.user.sub) return reply.code(404).send({ error: '不存在' })
+
+    const since = Math.floor(Date.now() / 1000) - 30 * 86400
+    const daily = db
+      .prepare(
+        `SELECT date(createdAt, 'unixepoch', 'localtime') AS d, COUNT(*) AS c
+         FROM scans WHERE codeId = ? AND createdAt >= ?
+         GROUP BY d ORDER BY d`,
+      )
+      .all(req.params.id, since) as { d: string; c: number }[]
+
+    const uas = db.prepare('SELECT ua FROM scans WHERE codeId = ?').all(req.params.id) as { ua: string | null }[]
+    let mobile = 0
+    let pc = 0
+    for (const { ua } of uas) {
+      if (!ua) continue
+      if (/Mobile|Android|iPhone|iPod/i.test(ua)) mobile++
+      else pc++
+    }
+    return { total: uas.length, daily, device: { mobile, pc } }
+  })
+
+  // 表单记录列表(仅属主)
+  app.get<{ Params: { id: string } }>('/:id/records', { onRequest: [app.authenticate] }, async (req, reply) => {
+    const owner = db
+      .prepare('SELECT ownerUserId FROM qr_codes WHERE id = ?')
+      .get(req.params.id) as unknown as { ownerUserId: string } | undefined
+    if (!owner || owner.ownerUserId !== req.user.sub) return reply.code(404).send({ error: '不存在' })
+    const rows = db
+      .prepare('SELECT id, data, ua, createdAt FROM form_records WHERE codeId = ? ORDER BY createdAt DESC')
+      .all(req.params.id) as { id: string; data: string; ua: string | null; createdAt: number }[]
+    return { records: rows.map((r) => ({ ...r, data: JSON.parse(r.data) })) }
+  })
+
+  // 表单记录导出 CSV(仅属主)
+  app.get<{ Params: { id: string } }>('/:id/records/export', { onRequest: [app.authenticate] }, async (req, reply) => {
+    const code = db
+      .prepare('SELECT ownerUserId, content FROM qr_codes WHERE id = ?')
+      .get(req.params.id) as unknown as { ownerUserId: string; content: string | null } | undefined
+    if (!code || code.ownerUserId !== req.user.sub) return reply.code(404).send({ error: '不存在' })
+    const fields = code.content ? ((JSON.parse(code.content).fields ?? []) as { id: string; label: string }[]) : []
+    const rows = db
+      .prepare('SELECT data FROM form_records WHERE codeId = ? ORDER BY createdAt')
+      .all(req.params.id) as { data: string }[]
+    const esc = (v: unknown) => {
+      const s = v == null ? '' : String(v)
+      return /[",\n]/.test(s) ? `"${s.replace(/"/g, '""')}"` : s
+    }
+    const header = fields.map((f) => esc(f.label)).join(',')
+    const lines = rows.map((r) => {
+      const d = JSON.parse(r.data) as Record<string, unknown>
+      return fields.map((f) => esc(d[f.id])).join(',')
+    })
+    reply.header('Content-Type', 'text/csv; charset=utf-8')
+    reply.header('Content-Disposition', `attachment; filename="records-${req.params.id}.csv"`)
+    return '\ufeff' + [header, ...lines].join('\n')
   })
 
   // 更新(活码改内容,二维码图案不变)

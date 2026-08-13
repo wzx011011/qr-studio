@@ -12,7 +12,7 @@ export const env = {
   JWT_SECRET: required('JWT_SECRET', 'dev-insecure-secret-change-me'),
   DATA_DIR: process.env.DATA_DIR ?? path.resolve(process.cwd(), 'data'),
   UPLOAD_DIR: process.env.UPLOAD_DIR ?? path.resolve(process.cwd(), 'uploads'),
-  // 上传单文件大小上限(字节),默认 50MB
-  UPLOAD_LIMIT: Number(process.env.UPLOAD_LIMIT ?? 50 * 1024 * 1024),
+  // 上传单文件大小上限(字节),默认 200MB(支持音视频)
+  UPLOAD_LIMIT: Number(process.env.UPLOAD_LIMIT ?? 200 * 1024 * 1024),
   isProd: process.env.NODE_ENV === 'production',
 }

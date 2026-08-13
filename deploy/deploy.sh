@@ -64,22 +64,17 @@ fi
 log "构建后端镜像并启动 (docker compose up -d --build)..."
 ssh "$REMOTE" "cd '$REMOTE_DIR' && $DOCKER compose up -d --build"
 
-# ===== 8. 健康检查 =====
-log "健康检查..."
-sleep 3
-if ssh "$REMOTE" "curl -sf '$HEALTH_FRONT' >/dev/null"; then
-  log "✅ 前端正常: $HEALTH_FRONT"
-else
-  err "前端健康检查失败"
-  exit 1
-fi
-# 后端 API:探测一个不存在的 share 码,返回 404 即代表路由正常
-API_CODE=$(ssh "$REMOTE" "curl -s -o /dev/null -w '%{http_code}' 'http://127.0.0.1:8181/api/share/__healthcheck__'")
-if [ "$API_CODE" = "404" ]; then
-  log "✅ 后端 API 正常 (HTTP 404 = 路由通)"
-else
-  err "后端 API 异常 (HTTP $API_CODE),查看日志: ssh $REMOTE \"$DOCKER logs qr-studio-backend --tail 50\""
-  exit 1
-fi
-
-log "完成。对外入口: $PUBLIC_URL"
+# ===== 8. 健康检查(后端启动较慢,重试等待)=====
+log "健康检查(后端启动需几秒,重试中)..."
+for i in $(seq 1 20); do
+  FE=$(ssh "$REMOTE" "curl -s -o /dev/null -w '%{http_code}' '$HEALTH_FRONT'" 2>/dev/null)
+  API=$(ssh "$REMOTE" "curl -s -o /dev/null -w '%{http_code}' 'http://127.0.0.1:8181/api/share/__hc__'" 2>/dev/null)
+  if [ "$FE" = "200" ] && [ "$API" = "404" ]; then
+    log "✅ 前端 200 / 后端 API 路由通(第 $i 次探测)"
+    log "完成。对外入口: $PUBLIC_URL"
+    exit 0
+  fi
+  sleep 2
+done
+err "健康检查失败(前端=$FE 后端=$API),查看日志: ssh $REMOTE \"$DOCKER logs qr-studio-backend --tail 50\""
+exit 1

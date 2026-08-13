@@ -24,6 +24,24 @@ export interface QrCode {
   updatedAt: number
 }
 
+/** 单次扫码记录(用于统计趋势/设备占比) */
+export interface ScanRecord {
+  id: string
+  codeId: string
+  ua: string | null
+  ip: string | null
+  createdAt: number
+}
+
+/** 表单码的提交记录 */
+export interface FormRecord {
+  id: string
+  codeId: string
+  data: string
+  ua: string | null
+  createdAt: number
+}
+
 /**
  * 启动时建表(幂等)。
  * 不使用独立迁移工具:结构变更时手动在此追加 ALTER 语句。
@@ -53,5 +71,24 @@ export function initSchema() {
       updatedAt INTEGER NOT NULL DEFAULT (unixepoch())
     );
     CREATE INDEX IF NOT EXISTS idx_qr_owner ON qr_codes(ownerUserId);
+
+    CREATE TABLE IF NOT EXISTS scans (
+      id TEXT PRIMARY KEY,
+      codeId TEXT NOT NULL REFERENCES qr_codes(id) ON DELETE CASCADE,
+      ua TEXT,
+      ip TEXT,
+      createdAt INTEGER NOT NULL DEFAULT (unixepoch())
+    );
+    CREATE INDEX IF NOT EXISTS idx_scans_code ON scans(codeId);
+    CREATE INDEX IF NOT EXISTS idx_scans_time ON scans(createdAt);
+
+    CREATE TABLE IF NOT EXISTS form_records (
+      id TEXT PRIMARY KEY,
+      codeId TEXT NOT NULL REFERENCES qr_codes(id) ON DELETE CASCADE,
+      data TEXT NOT NULL,
+      ua TEXT,
+      createdAt INTEGER NOT NULL DEFAULT (unixepoch())
+    );
+    CREATE INDEX IF NOT EXISTS idx_records_code ON form_records(codeId);
   `)
 }
