@@ -1,0 +1,156 @@
+import { useEffect, useState } from 'react'
+import { useParams } from 'react-router'
+import {
+  ExternalLink, Download, FileText, Wifi, Phone, Mail, MessageSquare, ContactRound,
+} from 'lucide-react'
+import { getShare, recordScan, type ShareData } from '@/api/share'
+import { ApiError } from '@/lib/http'
+import { formatFileSize } from '@/lib/share'
+import { buildPayload } from '@/lib/qr-payload'
+import { Card, CardContent } from '@/components/ui/card'
+import { Button } from '@/components/ui/button'
+
+export default function Share() {
+  const { code } = useParams<{ code: string }>()
+  const [data, setData] = useState<ShareData | null>(null)
+  const [err, setErr] = useState('')
+
+  useEffect(() => {
+    if (!code) return
+    getShare(code)
+      .then(({ code: c }) => {
+        setData(c)
+        // 记录一次扫码访问(失败不影响展示)
+        recordScan(code).catch(() => {})
+      })
+      .catch((e) => setErr(e instanceof ApiError ? e.message : '加载失败'))
+  }, [code])
+
+  if (err) {
+    return <Centered>😳 {err}</Centered>
+  }
+  if (!data) {
+    return <Centered>加载中…</Centered>
+  }
+
+  return (
+    <div className="min-h-screen bg-muted/30">
+      <div className="mx-auto max-w-lg space-y-4 px-4 py-10">
+        {data.title && <h1 className="text-center text-xl font-bold">{data.title}</h1>}
+        <Card>
+          <CardContent className="p-5">{renderContent(data)}</CardContent>
+        </Card>
+        <p className="text-center text-xs text-muted-foreground">
+          已扫码 {data.scanCount} 次 · 由码力生成
+        </p>
+      </div>
+    </div>
+  )
+}
+
+function Centered({ children }: { children: React.ReactNode }) {
+  return <div className="flex min-h-screen items-center justify-center px-4 text-center text-muted-foreground">{children}</div>
+}
+
+function renderContent(d: ShareData) {
+  const c = d.content
+  switch (d.type) {
+    case 'file':
+      return (
+        <div className="space-y-4">
+          <div className="flex items-center gap-3">
+            <FileText className="h-10 w-10 text-emerald-600" />
+            <div className="min-w-0">
+              <p className="truncate font-medium">{d.fileName || '文件'}</p>
+              {d.fileSize != null && <p className="text-xs text-muted-foreground">{formatFileSize(d.fileSize)}</p>}
+            </div>
+          </div>
+          <Button asChild className="w-full bg-emerald-600 hover:bg-emerald-700">
+            <a href={d.fileUrl || '#'} download={d.fileName || undefined}>
+              <Download className="mr-2 h-4 w-4" /> 下载文件
+            </a>
+          </Button>
+        </div>
+      )
+
+    case 'text':
+      return <pre className="whitespace-pre-wrap break-words text-sm">{c?.text}</pre>
+
+    case 'url': {
+      const url = c ? buildPayload(c) : ''
+      return (
+        <div className="space-y-3">
+          <p className="break-all text-sm text-muted-foreground">{c?.url}</p>
+          <Button asChild className="w-full bg-emerald-600 hover:bg-emerald-700">
+            <a href={url} target="_blank" rel="noopener noreferrer">
+              <ExternalLink className="mr-2 h-4 w-4" /> 打开链接
+            </a>
+          </Button>
+        </div>
+      )
+    }
+
+    case 'wifi': {
+      const w = c?.wifi
+      return (
+        <div className="space-y-2">
+          <Row icon={<Wifi className="h-4 w-4" />} label="网络" value={w?.ssid} />
+          <Row label="密码" value={w?.password || '无密码'} />
+          <Row label="加密" value={w?.encryption} />
+        </div>
+      )
+    }
+
+    case 'vcard': {
+      const v = c?.vcard
+      return (
+        <div className="space-y-2">
+          <Row icon={<ContactRound className="h-4 w-4" />} label="姓名" value={v?.name} />
+          {v?.phone && <Row label="电话" value={v.phone} />}
+          {v?.org && <Row label="公司" value={v.org} />}
+          {v?.email && <Row label="邮箱" value={v.email} />}
+        </div>
+      )
+    }
+
+    case 'phone': {
+      const payload = c ? buildPayload(c) : ''
+      return (
+        <ActionButton href={payload} icon={<Phone className="h-4 w-4" />} label={c?.phone} action="拨打电话" />
+      )
+    }
+
+    case 'sms': {
+      const payload = c ? buildPayload(c) : ''
+      return <ActionButton href={payload} icon={<MessageSquare className="h-4 w-4" />} label={c?.smsNumber} action="发送短信" />
+    }
+
+    case 'email': {
+      const payload = c ? buildPayload(c) : ''
+      return <ActionButton href={payload} icon={<Mail className="h-4 w-4" />} label={c?.emailTo} action="发送邮件" />
+    }
+  }
+}
+
+function Row({ icon, label, value }: { icon?: React.ReactNode; label: string; value?: string | null }) {
+  return (
+    <div className="flex items-center gap-2 text-sm">
+      {icon && <span className="text-muted-foreground">{icon}</span>}
+      <span className="w-16 shrink-0 text-muted-foreground">{label}</span>
+      <span className="min-w-0 break-all font-medium">{value || '-'}</span>
+    </div>
+  )
+}
+
+function ActionButton({ href, icon, label, action }: { href: string; icon: React.ReactNode; label?: string; action: string }) {
+  return (
+    <div className="space-y-3">
+      <p className="break-all text-sm text-muted-foreground">{label}</p>
+      <Button asChild className="w-full bg-emerald-600 hover:bg-emerald-700">
+        <a href={href}>
+          {icon} <span className="ml-2">{action}</span>
+        </a>
+      </Button>
+    </div>
+  )
+}

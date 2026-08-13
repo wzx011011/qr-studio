@@ -1,0 +1,57 @@
+import { db } from './index'
+
+export interface User {
+  id: string
+  email: string
+  passwordHash: string
+  name: string
+  createdAt: number
+}
+
+export interface QrCode {
+  id: string
+  ownerUserId: string
+  shareCode: string
+  type: string
+  title: string | null
+  content: string | null
+  style: string | null
+  fileUrl: string | null
+  fileName: string | null
+  fileSize: number | null
+  scanCount: number
+  createdAt: number
+  updatedAt: number
+}
+
+/**
+ * 启动时建表(幂等)。
+ * 不使用独立迁移工具:结构变更时手动在此追加 ALTER 语句。
+ */
+export function initSchema() {
+  db.exec(`
+    CREATE TABLE IF NOT EXISTS users (
+      id TEXT PRIMARY KEY,
+      email TEXT NOT NULL UNIQUE,
+      passwordHash TEXT NOT NULL,
+      name TEXT NOT NULL,
+      createdAt INTEGER NOT NULL DEFAULT (unixepoch())
+    );
+    CREATE TABLE IF NOT EXISTS qr_codes (
+      id TEXT PRIMARY KEY,
+      ownerUserId TEXT NOT NULL REFERENCES users(id) ON DELETE CASCADE,
+      shareCode TEXT NOT NULL UNIQUE,
+      type TEXT NOT NULL,
+      title TEXT,
+      content TEXT,
+      style TEXT,
+      fileUrl TEXT,
+      fileName TEXT,
+      fileSize INTEGER,
+      scanCount INTEGER NOT NULL DEFAULT 0,
+      createdAt INTEGER NOT NULL DEFAULT (unixepoch()),
+      updatedAt INTEGER NOT NULL DEFAULT (unixepoch())
+    );
+    CREATE INDEX IF NOT EXISTS idx_qr_owner ON qr_codes(ownerUserId);
+  `)
+}

@@ -1,4 +1,4 @@
-export type ContentType = 'text' | 'url' | 'wifi' | 'vcard' | 'phone' | 'sms' | 'email'
+export type ContentType = 'text' | 'url' | 'wifi' | 'vcard' | 'phone' | 'sms' | 'email' | 'file'
 
 export type DotType = 'square' | 'dots' | 'rounded' | 'extra-rounded' | 'classy' | 'classy-rounded'
 export type CornerSquareType = 'square' | 'dot' | 'extra-rounded'
@@ -69,6 +69,7 @@ export const CONTENT_TYPE_LABELS: Record<ContentType, string> = {
   phone: '电话',
   sms: '短信',
   email: '邮箱',
+  file: '文件',
 }
 
 export const DEFAULT_CONTENT: ContentState = {
@@ -98,4 +99,11 @@ export const DEFAULT_STYLE: StyleState = {
   logoSize: 0.35,
   logoMargin: 4,
   hideBgDots: true,
+}
+
+/** 一键美化模板:对 StyleState 的部分覆盖(通常颜色 + 码型) */
+export interface StylePreset {
+  id: string
+  name: string
+  style: Partial<StyleState>
 }

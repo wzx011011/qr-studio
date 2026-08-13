@@ -59,5 +59,9 @@ export function buildPayload(c: ContentState): string {
       const qs = params.toString()
       return `mailto:${to}${qs ? `?${qs}` : ''}`
     }
+
+    // file 类型:二维码内容在 Generator 里单独拼成分享 URL(见 /share/:code)
+    case 'file':
+      return ''
   }
 }

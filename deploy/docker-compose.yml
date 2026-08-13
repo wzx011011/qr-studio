@@ -1,0 +1,30 @@
+# qr-studio 全栈部署
+# 部署位置: /volume1/docker/qr-studio/
+# 对外入口: https://5945.top:30009/  ->  127.0.0.1:8181  (宿主 nginx 反代,已就绪)
+services:
+  # 前端:静态站点 + 反代到后端
+  qr-studio:
+    image: nginx:alpine
+    container_name: qr-studio
+    restart: unless-stopped
+    ports:
+      - "127.0.0.1:8181:80"
+    volumes:
+      - ./html:/usr/share/nginx/html:ro
+      - ./nginx.conf:/etc/nginx/conf.d/default.conf:ro
+    depends_on:
+      - backend
+
+  # 后端:Fastify + node:sqlite + 本地文件
+  backend:
+    build: ./backend
+    container_name: qr-studio-backend
+    restart: unless-stopped
+    environment:
+      - JWT_SECRET=${JWT_SECRET:-please-change-me-in-production}
+      - DATA_DIR=/app/data
+      - UPLOAD_DIR=/app/uploads
+      - UPLOAD_LIMIT=52428800
+    volumes:
+      - ./data:/app/data      # SQLite 数据库文件(持久化)
+      - ./uploads:/app/uploads # 上传的文件(持久化)

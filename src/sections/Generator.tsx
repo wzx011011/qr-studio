@@ -1,10 +1,11 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import QRCodeStyling from 'qr-code-styling'
 import {
-  Type, Link2, Wifi, ContactRound, Phone, MessageSquare, Mail,
-  Download, Copy, ImagePlus, Trash2, History, RotateCcw,
+  Type, Link2, Wifi, ContactRound, Phone, MessageSquare, Mail, FileText,
+  Download, Copy, ImagePlus, Trash2, History, RotateCcw, Save, LogIn,
 } from 'lucide-react'
 import { toast } from 'sonner'
+import { Link } from 'react-router'
 import { Card, CardContent, CardHeader, CardTitle } from '@/components/ui/card'
 import { Button } from '@/components/ui/button'
 import { Input } from '@/components/ui/input'
@@ -17,18 +18,26 @@ import {
   Select, SelectContent, SelectItem, SelectTrigger, SelectValue,
 } from '@/components/ui/select'
 import { Tabs, TabsList, TabsTrigger } from '@/components/ui/tabs'
+import FileDropzone from '@/components/FileDropzone'
+import { useAuth } from '@/context/AuthContext'
 import { buildPayload } from '@/lib/qr-payload'
+import { getShareUrl, formatFileSize } from '@/lib/share'
+import { createCode, updateCode, type QrRecord } from '@/api/codes'
+import { uploadFile } from '@/api/upload'
+import { ApiError } from '@/lib/http'
+import StylePresets from '@/components/StylePresets'
 import {
   CONTENT_TYPE_LABELS, DEFAULT_CONTENT, DEFAULT_STYLE,
-  type ContentState, type ContentType, type HistoryItem, type StyleState,
+  type ContentState, type ContentType, type HistoryItem, type StylePreset, type StyleState,
 } from '@/types/qr'
 
 const HISTORY_KEY = 'qr-studio-history'
 const MAX_HISTORY = 12
+const EDIT_KEY = 'qr-studio-edit'
 
 const TYPE_ICONS: Record<ContentType, typeof Type> = {
   text: Type, url: Link2, wifi: Wifi, vcard: ContactRound,
-  phone: Phone, sms: MessageSquare, email: Mail,
+  phone: Phone, sms: MessageSquare, email: Mail, file: FileText,
 }
 
 const DOT_TYPES = [
@@ -107,14 +116,45 @@ function ColorField({ label, value, onChange }: { label: string; value: string; 
 }
 
 export default function Generator() {
+  const { user } = useAuth()
   const [content, setContent] = useState<ContentState>(DEFAULT_CONTENT)
   const [style, setStyle] = useState<StyleState>(DEFAULT_STYLE)
   const [history, setHistory] = useState<HistoryItem[]>(loadHistory)
+  // 云端活码状态
+  const [editingId, setEditingId] = useState<string | null>(null)
+  const [savedShareCode, setSavedShareCode] = useState<string | null>(null)
+  const [fileMeta, setFileMeta] = useState<{ fileUrl: string; fileName: string; fileSize: number } | null>(null)
+  const [saving, setSaving] = useState(false)
+
   const previewRef = useRef<HTMLDivElement>(null)
   const qrRef = useRef<QRCodeStyling | null>(null)
   const logoInputRef = useRef<HTMLInputElement>(null)
 
-  const payload = useMemo(() => buildPayload(content), [content])
+  // 编辑模式:从 Dashboard 跳转过来时,sessionStorage 里带已有码
+  useEffect(() => {
+    const raw = sessionStorage.getItem(EDIT_KEY)
+    if (!raw) return
+    try {
+      const rec = JSON.parse(raw) as QrRecord
+      sessionStorage.removeItem(EDIT_KEY)
+      setEditingId(rec.id)
+      setSavedShareCode(rec.shareCode)
+      if (rec.content) setContent({ ...DEFAULT_CONTENT, ...rec.content })
+      if (rec.style) setStyle({ ...DEFAULT_STYLE, ...rec.style })
+      if (rec.type === 'file' && rec.fileUrl) {
+        setFileMeta({ fileUrl: rec.fileUrl, fileName: rec.fileName ?? '', fileSize: rec.fileSize ?? 0 })
+      }
+      toast.info(`正在编辑:${rec.title || CONTENT_TYPE_LABELS[rec.type]}`)
+    } catch {
+      /* ignore */
+    }
+  }, [])
+
+  // file 类型的二维码内容 = 分享落地页 URL
+  const payload = useMemo(() => {
+    if (content.type === 'file') return savedShareCode ? getShareUrl(savedShareCode) : ''
+    return buildPayload(content)
+  }, [content, savedShareCode])
 
   // 初始化 QR 实例
   useEffect(() => {
@@ -159,6 +199,21 @@ export default function Generator() {
   const patchStyle = useCallback(<K extends keyof StyleState>(key: K, value: StyleState[K]) => {
     setStyle((s) => ({ ...s, [key]: value }))
   }, [])
+
+  // 一键套用模板(合并颜色 + 码型,不影响 logo/尺寸等)
+  const applyPreset = useCallback((preset: StylePreset) => {
+    setStyle((s) => ({ ...s, ...preset.style }))
+  }, [])
+
+  // 切换内容类型:清除云端编辑态(避免不同类型复用同一条码)
+  const switchType = (t: ContentType) => {
+    patchContent('type', t)
+    if (editingId || savedShareCode) {
+      setEditingId(null)
+      setSavedShareCode(null)
+      setFileMeta(null)
+    }
+  }
 
   const handleLogoUpload = (file: File | undefined) => {
     if (!file) return
@@ -212,7 +267,7 @@ export default function Generator() {
 
   const handleDownload = async (ext: 'png' | 'jpeg' | 'svg') => {
     if (!payload) {
-      toast.error('请先填写二维码内容')
+      toast.error(content.type === 'file' ? '请先上传文件' : '请先填写二维码内容')
       return
     }
     await qrRef.current?.download({ name: `qrcode-${Date.now()}`, extension: ext })
@@ -222,7 +277,7 @@ export default function Generator() {
 
   const handleCopy = async () => {
     if (!payload) {
-      toast.error('请先填写二维码内容')
+      toast.error(content.type === 'file' ? '请先上传文件' : '请先填写二维码内容')
       return
     }
     try {
@@ -236,9 +291,81 @@ export default function Generator() {
     }
   }
 
+  // file 类型:上传文件 → 自动创建/更新活码
+  const handleFileUpload = async (file: File) => {
+    if (!user) {
+      toast.error('文件活码需要登录，请先登录')
+      return
+    }
+    try {
+      setSaving(true)
+      const up = await uploadFile(file)
+      let shareCode: string
+      if (editingId) {
+        const { code } = await updateCode(editingId, {
+          type: 'file', fileUrl: up.fileUrl, fileName: up.fileName, fileSize: up.fileSize,
+        })
+        shareCode = code.shareCode
+      } else {
+        const { code } = await createCode({
+          type: 'file', fileUrl: up.fileUrl, fileName: up.fileName, fileSize: up.fileSize, content, style,
+        })
+        setEditingId(code.id)
+        shareCode = code.shareCode
+      }
+      setSavedShareCode(shareCode)
+      setFileMeta({ fileUrl: up.fileUrl, fileName: up.fileName, fileSize: up.fileSize })
+      toast.success('文件已上传，二维码已生成')
+    } catch (e) {
+      toast.error(e instanceof ApiError ? e.message : '上传失败')
+    } finally {
+      setSaving(false)
+    }
+  }
+
+  // 非 file 类型:存为活码(可扫码、内容可改)
+  const saveToCloud = async () => {
+    if (!user) {
+      toast.error('请先登录')
+      return
+    }
+    if (!payload) {
+      toast.error('请先填写内容')
+      return
+    }
+    try {
+      setSaving(true)
+      let shareCode: string
+      if (editingId) {
+        const { code } = await updateCode(editingId, { type: content.type, content, style })
+        shareCode = code.shareCode
+        toast.success('活码内容已更新')
+      } else {
+        const { code } = await createCode({ type: content.type, content, style })
+        setEditingId(code.id)
+        shareCode = code.shareCode
+        toast.success('已存为活码')
+      }
+      setSavedShareCode(shareCode)
+      try {
+        await navigator.clipboard.writeText(getShareUrl(shareCode))
+        toast.success('分享链接已复制')
+      } catch {
+        /* 复制失败不影响 */
+      }
+    } catch (e) {
+      toast.error(e instanceof ApiError ? e.message : '保存失败')
+    } finally {
+      setSaving(false)
+    }
+  }
+
   const restoreHistory = (item: HistoryItem) => {
     setContent(item.content)
     setStyle(item.style)
+    setEditingId(null)
+    setSavedShareCode(null)
+    setFileMeta(null)
     toast.success('已恢复该历史记录的内容与样式')
   }
 
@@ -406,6 +533,32 @@ export default function Generator() {
             </div>
           </div>
         )
+      case 'file':
+        return (
+          <div className="space-y-3">
+            {!user ? (
+              <div className="rounded-lg border border-amber-200 bg-amber-50 p-3 text-sm text-amber-700">
+                文件活码需要登录。请先 <Link to="/login" className="font-medium underline">登录</Link> 或 <Link to="/register" className="font-medium underline">注册</Link>。
+              </div>
+            ) : (
+              <FileDropzone
+                onFile={handleFileUpload}
+                disabled={saving}
+                title={saving ? '上传中…' : '点击选择或拖拽文件到这里'}
+                hint="支持任意格式，单文件 ≤ 50MB。上传后生成可扫码下载的活码。"
+              />
+            )}
+            {fileMeta && (
+              <div className="rounded-lg border p-3 text-sm">
+                <p className="truncate font-medium">{fileMeta.fileName}</p>
+                <p className="text-xs text-muted-foreground">{formatFileSize(fileMeta.fileSize)}</p>
+                {savedShareCode && (
+                  <p className="mt-1 truncate text-xs text-emerald-600">{getShareUrl(savedShareCode)}</p>
+                )}
+              </div>
+            )}
+          </div>
+        )
     }
   }
 
@@ -418,8 +571,8 @@ export default function Generator() {
             <CardTitle className="text-base">1. 选择内容类型</CardTitle>
           </CardHeader>
           <CardContent className="space-y-5">
-            <Tabs value={content.type} onValueChange={(v) => patchContent('type', v as ContentType)}>
-              <TabsList className="grid h-auto w-full grid-cols-7 gap-1">
+            <Tabs value={content.type} onValueChange={(v) => switchType(v as ContentType)}>
+              <TabsList className="grid h-auto w-full grid-cols-4 gap-1 sm:grid-cols-8">
                 {(Object.keys(CONTENT_TYPE_LABELS) as ContentType[]).map((t) => {
                   const Icon = TYPE_ICONS[t]
                   return (
@@ -440,6 +593,11 @@ export default function Generator() {
             <CardTitle className="text-base">2. 美化样式</CardTitle>
           </CardHeader>
           <CardContent className="space-y-5">
+            <div className="space-y-2">
+              <Label className="text-xs text-muted-foreground">样式模板(一键美化,可继续微调)</Label>
+              <StylePresets current={style} onApply={applyPreset} />
+            </div>
+
             <div className="grid grid-cols-2 gap-4">
               <ColorField label="前景色" value={style.fgColor} onChange={(v) => patchStyle('fgColor', v)} />
               <ColorField label="背景色" value={style.bgColor} onChange={(v) => patchStyle('bgColor', v)} />
@@ -553,7 +711,7 @@ export default function Generator() {
         </Card>
       </div>
 
-      {/* 右侧：预览 + 下载 + 历史 */}
+      {/* 右侧：预览 + 下载 + 活码 + 历史 */}
       <div className="space-y-6">
         <Card className="sticky top-6">
           <CardHeader className="pb-4">
@@ -567,7 +725,9 @@ export default function Generator() {
               />
             </div>
             {!payload && (
-              <p className="text-center text-xs text-amber-600">填写左侧内容后，二维码将实时更新</p>
+              <p className="text-center text-xs text-amber-600">
+                {content.type === 'file' ? '上传文件后，二维码将自动生成' : '填写左侧内容后，二维码将实时更新'}
+              </p>
             )}
             <div className="grid grid-cols-3 gap-2">
               <Button onClick={() => handleDownload('png')} className="bg-emerald-600 hover:bg-emerald-700">
@@ -579,6 +739,31 @@ export default function Generator() {
             <Button variant="secondary" className="w-full" onClick={handleCopy}>
               <Copy className="mr-1.5 h-4 w-4" /> 复制图片到剪贴板
             </Button>
+
+            {/* 活码:文件类型上传即生成;其他类型可手动存为活码 */}
+            {content.type === 'file' ? (
+              savedShareCode ? (
+                <div className="rounded-lg border border-emerald-200 bg-emerald-50 p-3 text-xs">
+                  <p className="font-medium text-emerald-700">✓ 活码已生成，扫码即可下载文件</p>
+                  <p className="mt-1 truncate text-emerald-600">{getShareUrl(savedShareCode)}</p>
+                </div>
+              ) : null
+            ) : user ? (
+              <Button variant="outline" className="w-full" onClick={saveToCloud} disabled={saving || !payload}>
+                <Save className="mr-1.5 h-4 w-4" />
+                {saving ? '保存中…' : editingId ? '更新活码内容' : '存为活码（扫码可改）'}
+              </Button>
+            ) : (
+              <Button variant="outline" className="w-full" asChild>
+                <Link to="/login">
+                  <LogIn className="mr-1.5 h-4 w-4" /> 登录后可存为活码
+                </Link>
+              </Button>
+            )}
+            {savedShareCode && content.type !== 'file' && (
+              <p className="break-all text-center text-xs text-emerald-600">{getShareUrl(savedShareCode)}</p>
+            )}
+
             <p className="text-center text-xs text-muted-foreground">
               下载尺寸 {style.size} × {style.size} px · 容错 {style.ecLevel}
             </p>

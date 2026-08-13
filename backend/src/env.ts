@@ -1,0 +1,18 @@
+import path from 'node:path'
+
+function required(key: string, fallback?: string): string {
+  const value = process.env[key] ?? fallback
+  if (!value) throw new Error(`缺少环境变量 ${key}`)
+  return value
+}
+
+export const env = {
+  PORT: Number(process.env.PORT ?? 3000),
+  // 生产必须通过环境变量覆盖;开发给个默认值方便本地启动
+  JWT_SECRET: required('JWT_SECRET', 'dev-insecure-secret-change-me'),
+  DATA_DIR: process.env.DATA_DIR ?? path.resolve(process.cwd(), 'data'),
+  UPLOAD_DIR: process.env.UPLOAD_DIR ?? path.resolve(process.cwd(), 'uploads'),
+  // 上传单文件大小上限(字节),默认 50MB
+  UPLOAD_LIMIT: Number(process.env.UPLOAD_LIMIT ?? 50 * 1024 * 1024),
+  isProd: process.env.NODE_ENV === 'production',
+}
