@@ -64,6 +64,24 @@ AppSecret 在小程序后台「开发设置」获取。改完重启后端。
 | codes-edit | `GET /api/codes/:id`、`PATCH /api/codes/:id` |
 | codes-stats | `GET /api/codes/:id/stats` |
 
+## 用 SDK 预览 / 发布(可选,免开发者工具 GUI)
+
+代码写完想体验或发布,可用官方 `miniprogram-ci` 命令行(脚本已配好 `miniprogram/ci.js`):
+
+### 前置(后台一次性)
+1. 小程序后台「开发管理 → 开发设置 → 上传密钥」**下载 private.key**,放到 `miniprogram/private.key`
+2. 配好真实 AppID(`project.config.json` 的 appid,或环境变量 `WX_APPID`)
+3. **首次仍需用开发者工具「构建 npm」一次**(SDK 不自动构建;之后 `miniprogram_npm` 存在即可被 SDK 带上)
+
+### 命令
+```bash
+cd miniprogram
+npm run preview          # 生成 preview.jpg,手机微信扫码体验
+npm run upload 1.0.0     # 上传到后台(再去后台提审发布)
+```
+
+> 开发调试(改代码看效果、断点)仍建议用微信开发者工具 GUI;SDK 适合发布/出体验码环节。
+
 ## 已知限制(一期 MVP)
 
 - **落地页保持 H5**:别人扫活码仍打开 `qr.5945.top/share/:code`,小程序内不做落地页闭环。

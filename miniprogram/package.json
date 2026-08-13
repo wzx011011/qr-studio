@@ -3,7 +3,14 @@
   "version": "1.0.0",
   "description": "码力 - 二维码生成与活码管理小程序",
   "private": true,
+  "scripts": {
+    "preview": "node ci.js preview",
+    "upload": "node ci.js upload"
+  },
   "dependencies": {
     "qrcode-generator": "^1.4.4"
+  },
+  "devDependencies": {
+    "miniprogram-ci": "^2.1.31"
   }
 }
