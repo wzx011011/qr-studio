@@ -14,5 +14,8 @@ export const env = {
   UPLOAD_DIR: process.env.UPLOAD_DIR ?? path.resolve(process.cwd(), 'uploads'),
   // 上传单文件大小上限(字节),默认 200MB(支持音视频)
   UPLOAD_LIMIT: Number(process.env.UPLOAD_LIMIT ?? 200 * 1024 * 1024),
+  // 微信小程序:AppID / AppSecret(联调时填,留空则微信相关接口会报错但后端仍可启动)
+  WX_APPID: process.env.WX_APPID ?? '',
+  WX_SECRET: process.env.WX_SECRET ?? '',
   isProd: process.env.NODE_ENV === 'production',
 }

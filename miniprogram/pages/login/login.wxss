@@ -1,0 +1,45 @@
+.login-wrap {
+  min-height: 100vh;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  padding: 64rpx;
+  box-sizing: border-box;
+}
+
+.logo {
+  width: 140rpx;
+  height: 140rpx;
+  background: #1a1a2e;
+  color: #fff;
+  border-radius: 32rpx;
+  font-size: 72rpx;
+  font-weight: 700;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  margin-bottom: 32rpx;
+}
+
+.brand {
+  font-size: 52rpx;
+  font-weight: 700;
+  margin-bottom: 12rpx;
+}
+
+.slogan {
+  color: #999;
+  font-size: 26rpx;
+  margin-bottom: 96rpx;
+  text-align: center;
+}
+
+.btn-primary {
+  width: 100%;
+  margin-bottom: 28rpx;
+}
+
+.tip {
+  text-align: center;
+}

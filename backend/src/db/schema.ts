@@ -6,6 +6,8 @@ export interface User {
   passwordHash: string
   name: string
   createdAt: number
+  /** 微信 openid(微信登录用户才有,邮箱注册用户为 null) */
+  openid?: string | null
 }
 
 export interface QrCode {
@@ -40,6 +42,12 @@ export interface FormRecord {
   data: string
   ua: string | null
   createdAt: number
+}
+
+/** 检查某列是否存在(用于幂等 ALTER TABLE,SQLite 无 ADD COLUMN IF NOT EXISTS) */
+function columnExists(table: string, column: string): boolean {
+  const rows = db.prepare(`PRAGMA table_info(${table})`).all() as { name: string }[]
+  return rows.some((r) => r.name === column)
 }
 
 /**
@@ -91,4 +99,12 @@ export function initSchema() {
     );
     CREATE INDEX IF NOT EXISTS idx_records_code ON form_records(codeId);
   `)
+
+  // 微信登录:users 表追加 openid 列(幂等;SQLite 无 ADD COLUMN IF NOT EXISTS)
+  if (!columnExists('users', 'openid')) {
+    db.exec('ALTER TABLE users ADD COLUMN openid TEXT')
+  }
+  db.exec(
+    'CREATE UNIQUE INDEX IF NOT EXISTS idx_users_openid ON users(openid) WHERE openid IS NOT NULL',
+  )
 }

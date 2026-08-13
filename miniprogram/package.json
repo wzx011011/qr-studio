@@ -1,0 +1,9 @@
+{
+  "name": "qr-studio-mp",
+  "version": "1.0.0",
+  "description": "码力 - 二维码生成与活码管理小程序",
+  "private": true,
+  "dependencies": {
+    "qrcode-generator": "^1.4.4"
+  }
+}

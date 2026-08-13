@@ -1,0 +1,32 @@
+.stat-num {
+  font-size: 76rpx;
+  font-weight: 700;
+  color: #1a1a2e;
+  line-height: 1.2;
+}
+
+.device-row {
+  display: flex;
+  margin-top: 16rpx;
+}
+
+.device {
+  flex: 1;
+  text-align: center;
+}
+
+.device-label {
+  color: #999;
+  font-size: 24rpx;
+}
+
+.device-num {
+  font-size: 42rpx;
+  font-weight: 600;
+  margin-top: 8rpx;
+}
+
+.trend-canvas {
+  width: 100%;
+  height: 300rpx;
+}

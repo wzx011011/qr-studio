@@ -1,0 +1,33 @@
+<view class="container">
+  <view wx:if="{{loading}}" class="muted center pad">加载中...</view>
+
+  <block wx:else>
+    <view class="card center">
+      <view class="stat-num">{{stats.total}}</view>
+      <view class="muted">累计扫码次数</view>
+    </view>
+
+    <view class="card">
+      <view class="field-label">近 30 天趋势</view>
+      <canvas type="2d" id="trendCanvas" class="trend-canvas"></canvas>
+    </view>
+
+    <view class="card">
+      <view class="field-label">设备占比</view>
+      <view class="device-row">
+        <view class="device">
+          <view class="device-label">移动端</view>
+          <view class="device-num">{{stats.device.mobile}}</view>
+        </view>
+        <view class="device">
+          <view class="device-label">PC</view>
+          <view class="device-num">{{stats.device.pc}}</view>
+        </view>
+      </view>
+    </view>
+
+    <view wx:if="{{stats.total === 0}}" class="muted center pad">
+      暂无扫码记录。注意:只有 file 类活码扫码会经过分享页并被统计;文本类码内容直接编码,扫码不计入。
+    </view>
+  </block>
+</view>
