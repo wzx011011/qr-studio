@@ -1,0 +1,101 @@
+export type ContentType = 'text' | 'url' | 'wifi' | 'vcard' | 'phone' | 'sms' | 'email'
+
+export type DotType = 'square' | 'dots' | 'rounded' | 'extra-rounded' | 'classy' | 'classy-rounded'
+export type CornerSquareType = 'square' | 'dot' | 'extra-rounded'
+export type CornerDotType = 'square' | 'dot'
+export type ECLevel = 'L' | 'M' | 'Q' | 'H'
+
+export interface WifiState {
+  ssid: string
+  password: string
+  encryption: 'WPA' | 'WEP' | 'nopass'
+  hidden: boolean
+}
+
+export interface VCardState {
+  name: string
+  org: string
+  title: string
+  phone: string
+  email: string
+  url: string
+  address: string
+}
+
+export interface ContentState {
+  type: ContentType
+  text: string
+  url: string
+  wifi: WifiState
+  vcard: VCardState
+  phone: string
+  smsNumber: string
+  smsMessage: string
+  emailTo: string
+  emailSubject: string
+  emailBody: string
+}
+
+export interface StyleState {
+  fgColor: string
+  bgColor: string
+  dotType: DotType
+  cornerSquareType: CornerSquareType
+  cornerDotType: CornerDotType
+  size: number
+  margin: number
+  ecLevel: ECLevel
+  logo: string | null
+  logoSize: number
+  logoMargin: number
+  hideBgDots: boolean
+}
+
+export interface HistoryItem {
+  id: string
+  createdAt: number
+  typeLabel: string
+  snippet: string
+  thumb: string
+  content: ContentState
+  style: StyleState
+}
+
+export const CONTENT_TYPE_LABELS: Record<ContentType, string> = {
+  text: '文本',
+  url: '网址',
+  wifi: 'WiFi',
+  vcard: '名片',
+  phone: '电话',
+  sms: '短信',
+  email: '邮箱',
+}
+
+export const DEFAULT_CONTENT: ContentState = {
+  type: 'url',
+  text: '',
+  url: 'https://cli.im',
+  wifi: { ssid: '', password: '', encryption: 'WPA', hidden: false },
+  vcard: { name: '', org: '', title: '', phone: '', email: '', url: '', address: '' },
+  phone: '',
+  smsNumber: '',
+  smsMessage: '',
+  emailTo: '',
+  emailSubject: '',
+  emailBody: '',
+}
+
+export const DEFAULT_STYLE: StyleState = {
+  fgColor: '#1a1a2e',
+  bgColor: '#ffffff',
+  dotType: 'square',
+  cornerSquareType: 'square',
+  cornerDotType: 'square',
+  size: 600,
+  margin: 4,
+  ecLevel: 'M',
+  logo: null,
+  logoSize: 0.35,
+  logoMargin: 4,
+  hideBgDots: true,
+}
