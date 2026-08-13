@@ -4,7 +4,7 @@ import { db } from '../db'
 import type { QrCode } from '../db/schema'
 import { generateId, generateShareCode } from '../lib/share-code'
 
-const ALLOWED_TYPES = ['text', 'url', 'wifi', 'vcard', 'phone', 'sms', 'email', 'file', 'form'] as const
+const ALLOWED_TYPES = ['text', 'url', 'wifi', 'vcard', 'phone', 'sms', 'email', 'file', 'form', 'page'] as const
 
 const createSchema = z.object({
   type: z.enum(ALLOWED_TYPES),

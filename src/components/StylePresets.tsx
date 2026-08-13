@@ -41,7 +41,7 @@ export default function StylePresets({
     p.style.dotType === current.dotType
 
   return (
-    <div className="-mx-1 flex gap-2 overflow-x-auto px-1 pb-1">
+    <div className="-mx-1 flex min-w-0 gap-2 overflow-x-auto px-1 pb-1">
       {STYLE_PRESETS.map((p) => (
         <button
           key={p.id}

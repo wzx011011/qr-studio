@@ -67,8 +67,8 @@ ssh "$REMOTE" "cd '$REMOTE_DIR' && $DOCKER compose up -d --build"
 # ===== 8. 健康检查(后端启动较慢,重试等待)=====
 log "健康检查(后端启动需几秒,重试中)..."
 for i in $(seq 1 20); do
-  FE=$(ssh "$REMOTE" "curl -s -o /dev/null -w '%{http_code}' '$HEALTH_FRONT'" 2>/dev/null)
-  API=$(ssh "$REMOTE" "curl -s -o /dev/null -w '%{http_code}' 'http://127.0.0.1:8181/api/share/__hc__'" 2>/dev/null)
+  FE=$(ssh "$REMOTE" "curl -s -o /dev/null -w '%{http_code}' '$HEALTH_FRONT'" 2>/dev/null || true)
+  API=$(ssh "$REMOTE" "curl -s -o /dev/null -w '%{http_code}' 'http://127.0.0.1:8181/api/share/__hc__'" 2>/dev/null || true)
   if [ "$FE" = "200" ] && [ "$API" = "404" ]; then
     log "✅ 前端 200 / 后端 API 路由通(第 $i 次探测)"
     log "完成。对外入口: $PUBLIC_URL"

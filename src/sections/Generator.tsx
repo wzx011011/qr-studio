@@ -2,7 +2,7 @@ import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import QRCodeStyling from 'qr-code-styling'
 import {
   Type, Link2, Wifi, ContactRound, Phone, MessageSquare, Mail, FileText,
-  Download, Copy, ImagePlus, Trash2, History, RotateCcw, Save, LogIn, ClipboardList,
+  Download, Copy, ImagePlus, Trash2, History, RotateCcw, Save, LogIn, ClipboardList, Newspaper,
 } from 'lucide-react'
 import { toast } from 'sonner'
 import { Link } from 'react-router'
@@ -27,9 +27,10 @@ import { uploadFile } from '@/api/upload'
 import { ApiError } from '@/lib/http'
 import StylePresets from '@/components/StylePresets'
 import FormDesigner from '@/components/FormDesigner'
+import BlockEditor from '@/components/BlockEditor'
 import {
   CONTENT_TYPE_LABELS, DEFAULT_CONTENT, DEFAULT_STYLE,
-  type ContentState, type ContentType, type FormDefinition, type HistoryItem, type StylePreset, type StyleState,
+  type Block, type ContentState, type ContentType, type FormDefinition, type HistoryItem, type PageContent, type StylePreset, type StyleState,
 } from '@/types/qr'
 
 const HISTORY_KEY = 'qr-studio-history'
@@ -38,7 +39,7 @@ const EDIT_KEY = 'qr-studio-edit'
 
 const TYPE_ICONS: Record<ContentType, typeof Type> = {
   text: Type, url: Link2, wifi: Wifi, vcard: ContactRound,
-  phone: Phone, sms: MessageSquare, email: Mail, file: FileText, form: ClipboardList,
+  phone: Phone, sms: MessageSquare, email: Mail, file: FileText, form: ClipboardList, page: Newspaper,
 }
 
 const DOT_TYPES = [
@@ -124,6 +125,7 @@ export default function Generator() {
   // 云端活码状态
   const [editingId, setEditingId] = useState<string | null>(null)
   const [formDef, setFormDef] = useState<FormDefinition>({ fields: [] })
+  const [pageBlocks, setPageBlocks] = useState<Block[]>([])
   const [savedShareCode, setSavedShareCode] = useState<string | null>(null)
   const [fileMeta, setFileMeta] = useState<{ fileUrl: string; fileName: string; fileSize: number } | null>(null)
   const [saving, setSaving] = useState(false)
@@ -143,6 +145,8 @@ export default function Generator() {
       setSavedShareCode(rec.shareCode)
       if (rec.type === 'form') {
         setFormDef((rec.content as unknown as FormDefinition) ?? { fields: [] })
+      } else if (rec.type === 'page') {
+        setPageBlocks(((rec.content as unknown as PageContent)?.blocks) ?? [])
       } else if (rec.content) {
         setContent({ ...DEFAULT_CONTENT, ...rec.content })
       }
@@ -158,7 +162,7 @@ export default function Generator() {
 
   // file 类型的二维码内容 = 分享落地页 URL
   const payload = useMemo(() => {
-    if (content.type === 'file' || content.type === 'form') {
+    if (content.type === 'file' || content.type === 'form' || content.type === 'page') {
       return savedShareCode ? getShareUrl(savedShareCode) : ''
     }
     return buildPayload(content)
@@ -221,6 +225,7 @@ export default function Generator() {
       setSavedShareCode(null)
       setFileMeta(null)
     }
+    setPageBlocks([])
   }
 
   const handleLogoUpload = (file: File | undefined) => {
@@ -278,8 +283,8 @@ export default function Generator() {
       toast.error(
         content.type === 'file'
           ? '请先上传文件'
-          : content.type === 'form'
-          ? '请先设计字段并保存为活码'
+          : content.type === 'form' || content.type === 'page'
+          ? '请先完成内容并保存为活码'
           : '请先填写二维码内容',
       )
       return
@@ -294,8 +299,8 @@ export default function Generator() {
       toast.error(
         content.type === 'file'
           ? '请先上传文件'
-          : content.type === 'form'
-          ? '请先设计字段并保存为活码'
+          : content.type === 'form' || content.type === 'page'
+          ? '请先完成内容并保存为活码'
           : '请先填写二维码内容',
       )
       return
@@ -350,9 +355,15 @@ export default function Generator() {
       return
     }
     const isForm = content.type === 'form'
+    const isPage = content.type === 'page'
     if (isForm) {
       if (formDef.fields.length === 0) {
         toast.error('请先添加至少一个表单字段')
+        return
+      }
+    } else if (isPage) {
+      if (pageBlocks.length === 0) {
+        toast.error('请先添加至少一个内容区块')
         return
       }
     } else if (!payload) {
@@ -363,6 +374,8 @@ export default function Generator() {
       setSaving(true)
       const body = isForm
         ? { type: 'form' as const, content: formDef as unknown as ContentState, style }
+        : isPage
+        ? { type: 'page' as const, content: { blocks: pageBlocks } as unknown as ContentState, style }
         : { type: content.type, content, style }
       let shareCode: string
       if (editingId) {
@@ -601,20 +614,33 @@ export default function Generator() {
             <p className="text-xs text-muted-foreground">设计字段,保存为活码后扫码即可填写;二维码不变,字段可随时修改。</p>
           </div>
         )
+      case 'page':
+        return (
+          <div className="space-y-3">
+            {!user ? (
+              <div className="rounded-lg border border-amber-200 bg-amber-50 p-3 text-sm text-amber-700">
+                图文页需要登录。请先 <Link to="/login" className="font-medium underline">登录</Link> 或 <Link to="/register" className="font-medium underline">注册</Link>。
+              </div>
+            ) : (
+              <BlockEditor value={pageBlocks} onChange={setPageBlocks} />
+            )}
+            <p className="text-xs text-muted-foreground">拼装图文区块,保存为活码后扫码即可查看;二维码不变,内容可随时修改。</p>
+          </div>
+        )
     }
   }
 
   return (
-    <div className="grid gap-6 lg:grid-cols-[1fr_380px]">
+    <div className="grid min-w-0 gap-6 lg:grid-cols-[1fr_380px]">
       {/* 左侧：内容 + 美化 */}
-      <div className="space-y-6">
+      <div className="min-w-0 space-y-6">
         <Card>
           <CardHeader className="pb-4">
             <CardTitle className="text-base">1. 选择内容类型</CardTitle>
           </CardHeader>
           <CardContent className="space-y-5">
             <Tabs value={content.type} onValueChange={(v) => switchType(v as ContentType)}>
-              <TabsList className="grid h-auto w-full grid-cols-4 gap-1 sm:grid-cols-8">
+              <TabsList className="grid h-auto w-full min-w-0 grid-cols-5 gap-1 sm:grid-cols-10">
                 {(Object.keys(CONTENT_TYPE_LABELS) as ContentType[]).map((t) => {
                   const Icon = TYPE_ICONS[t]
                   return (
@@ -770,8 +796,8 @@ export default function Generator() {
               <p className="text-center text-xs text-amber-600">
                 {content.type === 'file'
                   ? '上传文件后，二维码将自动生成'
-                  : content.type === 'form'
-                  ? '设计字段并保存为活码后，二维码将生成'
+                  : content.type === 'form' || content.type === 'page'
+                  ? '完成内容并保存为活码后，二维码将生成'
                   : '填写左侧内容后，二维码将实时更新'}
               </p>
             )}
@@ -799,7 +825,7 @@ export default function Generator() {
                 variant="outline"
                 className="w-full"
                 onClick={saveToCloud}
-                disabled={saving || (content.type === 'form' ? formDef.fields.length === 0 : !payload)}
+                disabled={saving || (content.type === 'form' ? formDef.fields.length === 0 : content.type === 'page' ? pageBlocks.length === 0 : !payload)}
               >
                 <Save className="mr-1.5 h-4 w-4" />
                 {saving
@@ -808,6 +834,8 @@ export default function Generator() {
                   ? '更新活码内容'
                   : content.type === 'form'
                   ? '生成表单活码'
+                  : content.type === 'page'
+                  ? '生成图文页活码'
                   : '存为活码（扫码可改）'}
               </Button>
             ) : (

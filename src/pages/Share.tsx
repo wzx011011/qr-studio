@@ -8,7 +8,7 @@ import { ApiError } from '@/lib/http'
 import { formatFileSize } from '@/lib/share'
 import { buildPayload } from '@/lib/qr-payload'
 import FormFiller from '@/components/FormFiller'
-import type { FormDefinition } from '@/types/qr'
+import type { Block, FormDefinition, PageContent } from '@/types/qr'
 import { Card, CardContent } from '@/components/ui/card'
 import { Button } from '@/components/ui/button'
 
@@ -140,6 +140,11 @@ function renderContent(d: ShareData, code: string) {
 
     case 'form':
       return <FormFiller def={c as unknown as FormDefinition | null} code={code} />
+
+    case 'page': {
+      const blocks = (c as unknown as PageContent | null)?.blocks ?? []
+      return <PageBlocks blocks={blocks} />
+    }
   }
 }
 
@@ -162,6 +167,42 @@ function ActionButton({ href, icon, label, action }: { href: string; icon: React
           {icon} <span className="ml-2">{action}</span>
         </a>
       </Button>
+    </div>
+  )
+}
+
+function PageBlocks({ blocks }: { blocks: Block[] }) {
+  if (blocks.length === 0) {
+    return <p className="py-8 text-center text-sm text-muted-foreground">暂无内容</p>
+  }
+  return (
+    <div className="space-y-4">
+      {blocks.map((b) => {
+        switch (b.type) {
+          case 'heading': {
+            const lv = b.level ?? 2
+            const cls = lv === 1 ? 'text-2xl font-bold' : lv === 3 ? 'text-base font-semibold' : 'text-xl font-bold'
+            return <p key={b.id} className={cls}>{b.text}</p>
+          }
+          case 'text':
+            return <p key={b.id} className="whitespace-pre-wrap break-words text-sm leading-relaxed">{b.text}</p>
+          case 'image':
+            return (
+              <figure key={b.id} className="space-y-1">
+                {b.url && <img src={b.url} alt={b.caption || ''} className="w-full rounded-lg" />}
+                {b.caption && <figcaption className="text-center text-xs text-muted-foreground">{b.caption}</figcaption>}
+              </figure>
+            )
+          case 'button':
+            return (
+              <Button key={b.id} asChild className="w-full bg-emerald-600 hover:bg-emerald-700">
+                <a href={b.href} target="_blank" rel="noopener noreferrer">{b.label}</a>
+              </Button>
+            )
+          case 'divider':
+            return <hr key={b.id} className="border-border" />
+        }
+      })}
     </div>
   )
 }

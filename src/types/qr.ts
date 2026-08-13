@@ -1,4 +1,4 @@
-export type ContentType = 'text' | 'url' | 'wifi' | 'vcard' | 'phone' | 'sms' | 'email' | 'file' | 'form'
+export type ContentType = 'text' | 'url' | 'wifi' | 'vcard' | 'phone' | 'sms' | 'email' | 'file' | 'form' | 'page'
 
 export type DotType = 'square' | 'dots' | 'rounded' | 'extra-rounded' | 'classy' | 'classy-rounded'
 export type CornerSquareType = 'square' | 'dot' | 'extra-rounded'
@@ -71,6 +71,7 @@ export const CONTENT_TYPE_LABELS: Record<ContentType, string> = {
   email: '邮箱',
   file: '文件',
   form: '表单',
+  page: '图文页',
 }
 
 export const DEFAULT_CONTENT: ContentState = {
@@ -126,4 +127,41 @@ export interface FormField {
 /** 表单码的内容定义(存入 qr_codes.content) */
 export interface FormDefinition {
   fields: FormField[]
+}
+
+/** 图文页区块类型 */
+export type BlockType = 'heading' | 'text' | 'image' | 'button' | 'divider'
+
+export interface HeadingBlock {
+  id: string
+  type: 'heading'
+  text: string
+  level?: 1 | 2 | 3
+}
+export interface TextBlock {
+  id: string
+  type: 'text'
+  text: string
+}
+export interface ImageBlock {
+  id: string
+  type: 'image'
+  url: string
+  caption?: string
+}
+export interface ButtonBlock {
+  id: string
+  type: 'button'
+  label: string
+  href: string
+}
+export interface DividerBlock {
+  id: string
+  type: 'divider'
+}
+export type Block = HeadingBlock | TextBlock | ImageBlock | ButtonBlock | DividerBlock
+
+/** 图文页的内容定义(存入 qr_codes.content) */
+export interface PageContent {
+  blocks: Block[]
 }

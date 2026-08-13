@@ -67,5 +67,9 @@ export function buildPayload(c: ContentState): string {
     // form 类型:同 file,二维码内容是分享落地页 URL(见 /share/:code)
     case 'form':
       return ''
+
+    // page 类型:同 file/form,二维码内容是分享落地页 URL(见 /share/:code)
+    case 'page':
+      return ''
   }
 }
