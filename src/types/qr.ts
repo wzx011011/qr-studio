@@ -132,6 +132,8 @@ export interface FormField {
   options?: string[]
   /** 图片字段: 烧录时间/定位水印(防作假, 默认开) */
   watermark?: boolean
+  /** 图片字段: AI 内容审核(需配置 AI_API_KEY, 默认关) */
+  aiReview?: boolean
 }
 
 /** 表单填写规则(后端 submit 校验) */

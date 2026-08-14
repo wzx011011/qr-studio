@@ -27,5 +27,6 @@ export const env = {
   AI_API_KEY: process.env.AI_API_KEY ?? '',
   AI_BASE_URL: process.env.AI_BASE_URL ?? 'https://open.bigmodel.cn/api/paas/v4',
   AI_MODEL: process.env.AI_MODEL ?? 'glm-4-flash',
+  AI_VISION_MODEL: process.env.AI_VISION_MODEL ?? 'glm-4v-flash',
   isProd: process.env.NODE_ENV === 'production',
 }

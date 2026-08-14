@@ -109,14 +109,24 @@ export default function FormDesigner({
               <Label htmlFor={`req-${f.id}`} className="cursor-pointer text-sm font-normal">必填</Label>
             </div>
             {f.type === 'image' && (
-              <div className="flex items-center gap-2">
-                <Switch
-                  id={`wm-${f.id}`}
-                  checked={f.watermark !== false}
-                  onCheckedChange={(v) => patch(f.id, { watermark: v })}
-                />
-                <Label htmlFor={`wm-${f.id}`} className="cursor-pointer text-sm font-normal">时间地点水印(防作假)</Label>
-              </div>
+              <>
+                <div className="flex items-center gap-2">
+                  <Switch
+                    id={`wm-${f.id}`}
+                    checked={f.watermark !== false}
+                    onCheckedChange={(v) => patch(f.id, { watermark: v })}
+                  />
+                  <Label htmlFor={`wm-${f.id}`} className="cursor-pointer text-sm font-normal">时间地点水印(防作假)</Label>
+                </div>
+                <div className="flex items-center gap-2">
+                  <Switch
+                    id={`air-${f.id}`}
+                    checked={!!f.aiReview}
+                    onCheckedChange={(v) => patch(f.id, { aiReview: v || undefined })}
+                  />
+                  <Label htmlFor={`air-${f.id}`} className="cursor-pointer text-sm font-normal">AI 图片审核</Label>
+                </div>
+              </>
             )}
           </div>
         </div>

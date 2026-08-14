@@ -2,9 +2,24 @@ import type { FastifyPluginAsync } from 'fastify'
 import { z } from 'zod'
 import { db } from '../db'
 import type { User } from '../db/schema'
-import { msgSecCheck } from '../lib/wx'
+import { msgSecCheck, getWxaCode } from '../lib/wx'
 
 export const wxRoutes: FastifyPluginAsync = async (app) => {
+  /**
+   * 生成带参数的小程序码(微信码真码): scene=活码 shareCode, 扫码进小程序落地页。
+   * 返回 base64 PNG; 未配置 WX_APPID/SECRET 或小程序未发布时给出可读错误。
+   */
+  app.post('/acode', { onRequest: [app.authenticate] }, async (req, reply) => {
+    const parsed = z.object({ scene: z.string().min(1).max(32), page: z.string().optional() }).safeParse(req.body)
+    if (!parsed.success) return reply.code(400).send({ error: '参数错误' })
+    try {
+      const buf = await getWxaCode(parsed.data.scene, parsed.data.page)
+      return { dataUrl: `data:image/png;base64,${buf.toString('base64')}` }
+    } catch (e) {
+      return reply.code(502).send({ error: e instanceof Error ? e.message : '生成小程序码失败' })
+    }
+  })
+
   /**
    * 内容安全预检(小程序创建活码前调用)。
    * 设计为独立接口,不插入 /api/codes 链路 —— H5 创建流程完全不受影响。

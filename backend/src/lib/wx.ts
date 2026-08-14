@@ -60,3 +60,29 @@ export async function msgSecCheck(content: string, openid: string): Promise<SecC
     label: data.result?.label,
   }
 }
+
+/**
+ * 生成小程序码(带参数, scene 限 32 字符)。返回 PNG Buffer。
+ * page 留空用小程序默认页面; check_path=false 允许未发布页面。
+ */
+export async function getWxaCode(scene: string, page?: string): Promise<Buffer> {
+  const token = await getAccessToken()
+  const res = await fetch(`${WX_API}/wxa/getwxacodeunlimit?access_token=${token}`, {
+    method: 'POST',
+    headers: { 'content-type': 'application/json' },
+    body: JSON.stringify({
+      scene: scene.slice(0, 32),
+      page,
+      check_path: false,
+      env_version: 'release',
+      width: 430,
+    }),
+    signal: AbortSignal.timeout(15000),
+  })
+  const contentType = res.headers.get('content-type') || ''
+  if (!contentType.includes('image')) {
+    const err = (await res.json()) as { errmsg?: string }
+    throw new Error(`生成小程序码失败: ${err.errmsg ?? res.status}`)
+  }
+  return Buffer.from(await res.arrayBuffer())
+}

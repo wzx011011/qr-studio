@@ -30,6 +30,7 @@ import StylePresets from '@/components/StylePresets'
 import FormDesigner from '@/components/FormDesigner'
 import BlockEditor from '@/components/BlockEditor'
 import { INDUSTRY_TEMPLATES, type IndustryTemplate } from '@/lib/templates'
+import { genWxaCode } from '@/api/wx'
 import {
   CONTENT_TYPE_LABELS, DEFAULT_CONTENT, DEFAULT_STYLE,
   type Block, type ContentState, type ContentType, type DirectoryContent, type DirectoryItem,
@@ -145,6 +146,8 @@ export default function Generator() {
   const [imageItems, setImageItems] = useState<{ url: string; caption?: string }[]>([])
   const [mediaItems, setMediaItems] = useState<MediaItem[]>([])
   const [wechatInfo, setWechatInfo] = useState<WechatContent>({})
+  const [acodeUrl, setAcodeUrl] = useState('')
+  const [acodeBusy, setAcodeBusy] = useState(false)
   // 高级设置(密码/过期/上限/webhook/分区/周期)
   const [accessPass, setAccessPass] = useState('')
   const [passDirty, setPassDirty] = useState(false)
@@ -377,9 +380,23 @@ export default function Generator() {
     taskFreq: taskFreq || null,
   })
 
+  // 生成微信小程序码(scene=活码 shareCode)
+  const onGenAcode = async () => {
+    if (!savedShareCode) return
+    setAcodeBusy(true)
+    try {
+      const { dataUrl } = await genWxaCode(savedShareCode, wechatInfo.path || undefined)
+      setAcodeUrl(dataUrl)
+      toast.success('小程序码已生成')
+    } catch (e) {
+      toast.error(e instanceof ApiError ? e.message : '生成失败(需小程序已发布)')
+    } finally {
+      setAcodeBusy(false)
+    }
+  }
+
   // 行业模板一键套用
-  const applyTemplate = (t: IndustryTemplate) => {
-    patchContent('type', t.type)
+  const applyTemplate = (t: IndustryTemplate) => {    patchContent('type', t.type)
     if (t.formDef) setFormDef(t.formDef)
     if (t.blocks) setPageBlocks(t.blocks)
     if (t.style) setStyle((s) => ({ ...s, ...t.style }))
@@ -849,7 +866,7 @@ export default function Generator() {
       case 'wechat':
         return (
           <div className="space-y-3">
-            <p className="text-xs text-muted-foreground">微信码: 展示小程序/公众号信息卡片。填写后扫码页显示引导信息(完整跳转需小程序上线)。</p>
+            <p className="text-xs text-muted-foreground">微信码: 保存为活码后, 可生成「微信小程序码」(扫码直达小程序落地页, 需小程序已发布); 或填写信息卡片引导用户在微信中打开。</p>
             <div className="grid grid-cols-2 gap-3">
               <div className="space-y-1.5">
                 <Label>名称</Label>
@@ -864,6 +881,26 @@ export default function Generator() {
                 <Input placeholder="pages/index/index?id=1" value={wechatInfo.path ?? ''} onChange={(e) => setWechatInfo((w) => ({ ...w, path: e.target.value }))} />
               </div>
             </div>
+            {savedShareCode && (
+              <div className="space-y-2 rounded-lg border p-3">
+                <div className="flex items-center gap-2">
+                  <Button
+                    type="button" size="sm" variant="outline"
+                    disabled={acodeBusy}
+                    onClick={onGenAcode}
+                  >
+                    {acodeBusy ? '生成中…' : '生成微信小程序码'}
+                  </Button>
+                  {acodeUrl && (
+                    <a href={acodeUrl} download={`wxacode-${savedShareCode}.png`} className="text-xs text-emerald-600 underline">
+                      下载 PNG
+                    </a>
+                  )}
+                </div>
+                {acodeUrl && <img src={acodeUrl} alt="小程序码" className="h-44 w-44 rounded-lg border" />}
+                <p className="text-[11px] text-muted-foreground">scene={savedShareCode}(扫码进入小程序后由小程序解析并打开对应落地页)</p>
+              </div>
+            )}
           </div>
         )
 

@@ -3,7 +3,7 @@ import { db } from '../db'
 import type { QrCode } from '../db/schema'
 import { generateId } from '../lib/share-code'
 import { sendNotifyMail, mailEnabled } from '../lib/mail'
-import { aiEnabled, aiChat, rateLimit } from '../lib/ai'
+import { aiEnabled, aiChat, aiChatVision, rateLimit } from '../lib/ai'
 import { bumpScanNotification, pushNotification } from './notifications'
 
 export const shareRoutes: FastifyPluginAsync = async (app) => {
@@ -149,10 +149,36 @@ export const shareRoutes: FastifyPluginAsync = async (app) => {
 
     // 必填校验(与前端一致,防绕过)
     const fields = row.content
-      ? ((JSON.parse(row.content).fields ?? []) as { id: string; label: string; required?: boolean }[])
+      ? ((JSON.parse(row.content).fields ?? []) as {
+          id: string; label: string; required?: boolean; type?: string; aiReview?: boolean
+        }[])
       : []
     for (const f of fields) {
       if (f.required && !data[f.id]) return reply.code(400).send({ error: `「${f.label}」为必填项` })
+    }
+
+    // AI 图片审核: 字段开启 aiReview + AI 已配置 + 值为图片 dataURL → 视觉模型判断
+    // 审核不通过拒绝提交; AI 调用本身失败则放行(fail-open, 不阻断业务)
+    if (aiEnabled()) {
+      for (const f of fields) {
+        if (!f.aiReview || f.type !== 'image') continue
+        const v = data[f.id]
+        if (typeof v !== 'string' || !v.startsWith('data:image')) continue
+        if (!rateLimit(`rev:${req.ip}`, 10)) continue // 限频内跳过审核, 交由后台人工
+        try {
+          const raw = await aiChatVision(
+            v,
+            '你是内容审核员。判断这张图片是否包含色情、暴力、违禁品等违规内容,或与现场拍照留痕场景明显无关(如纯网络表情包)。只输出 JSON: {"pass":true/false,"reason":"简短原因"}',
+            120,
+          )
+          const verdict = JSON.parse(raw.replace(/```json|```/g, '').trim()) as { pass?: boolean; reason?: string }
+          if (verdict.pass === false) {
+            return reply.code(400).send({ error: `「${f.label}」图片未通过审核: ${verdict.reason ?? '内容不合规'}` })
+          }
+        } catch {
+          // 审核失败不阻断
+        }
+      }
     }
 
     // 填写规则校验(时段/防重复/每日上限)
