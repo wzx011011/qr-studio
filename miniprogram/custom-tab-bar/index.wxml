@@ -1,0 +1,18 @@
+<view class="tab-bar">
+  <view class="tab-item" data-path="{{list[0].pagePath}}" bindtap="switchTab">
+    <image class="tab-icon" src="{{selected===0?list[0].iconOn:list[0].icon}}"></image>
+    <view class="tab-text" style="color:{{selected===0?selectedColor:color}}">{{list[0].text}}</view>
+  </view>
+
+  <view class="tab-item raise-wrap">
+    <view class="raise-btn" hover-class="raise-hover" data-path="{{list[1].pagePath}}" bindtap="switchTab">
+      <image class="raise-icon" src="/images/tab/scan-white.png"></image>
+    </view>
+    <view class="tab-text" style="color:{{selected===1?selectedColor:color}}">扫码</view>
+  </view>
+
+  <view class="tab-item" data-path="{{list[2].pagePath}}" bindtap="switchTab">
+    <image class="tab-icon" src="{{selected===2?list[2].iconOn:list[2].icon}}"></image>
+    <view class="tab-text" style="color:{{selected===2?selectedColor:color}}">{{list[2].text}}</view>
+  </view>
+</view>

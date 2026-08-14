@@ -10,16 +10,18 @@
     </view>
   </view>
 
-  <!-- 类型九宫格 + 模板入口 -->
-  <view class="grid-card">
-    <view class="grid-item {{type===item.key?'active':''}}" hover-class="grid-hover"
+  <!-- 类型选择(2 列大卡片,草料式) -->
+  <view class="type-grid">
+    <view class="type-card {{type===item.key?'active':''}}" hover-class="card-hover"
       wx:for="{{types}}" wx:key="key" data-key="{{item.key}}" bindtap="selectType">
-      <view class="grid-icon">{{item.icon}}</view>
-      <view class="grid-label">{{item.label}}</view>
+      <view class="type-icon {{item.color}}">{{item.icon}}</view>
+      <view class="type-name">{{item.label}}</view>
+      <view class="type-desc">{{item.desc}}</view>
     </view>
-    <view class="grid-item" hover-class="grid-hover" bindtap="openTemplates">
-      <view class="grid-icon">✨</view>
-      <view class="grid-label">模板</view>
+    <view class="type-card" hover-class="card-hover" bindtap="openTemplates">
+      <view class="type-icon c-purple">✨</view>
+      <view class="type-name">更多模板</view>
+      <view class="type-desc">8 套预设一键套用</view>
     </view>
   </view>
 

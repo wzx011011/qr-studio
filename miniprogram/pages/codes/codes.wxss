@@ -42,9 +42,46 @@
   border-radius: 16rpx;
 }
 
+.code-thumb {
+  width: 92rpx;
+  height: 92rpx;
+  border-radius: 22rpx;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  font-size: 44rpx;
+  margin-right: 24rpx;
+  flex-shrink: 0;
+}
+
+.c-blue {
+  background: rgba(76, 110, 245, 0.12);
+}
+
+.c-green {
+  background: rgba(7, 193, 96, 0.12);
+}
+
+.c-orange {
+  background: rgba(250, 161, 22, 0.14);
+}
+
+.c-gray {
+  background: #f0f1f4;
+}
+
+.c-purple {
+  background: rgba(114, 46, 209, 0.1);
+}
+
 .code-main {
   flex: 1;
   min-width: 0;
+}
+
+.code-title-row {
+  display: flex;
+  align-items: center;
 }
 
 .code-title {

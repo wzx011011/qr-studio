@@ -40,8 +40,9 @@
 
     <view wx:for="{{codes}}" wx:key="id" class="card code-item">
       <view class="code-head" data-id="{{item.id}}" bindtap="goStats" hover-class="cell-hover">
+        <view class="code-thumb {{item.iconColor}}">{{item.icon}}</view>
         <view class="code-main">
-          <view class="row">
+          <view class="code-title-row">
             <view class="code-title">{{item.title || labels[item.type] || item.type}}</view>
             <view class="tag">{{labels[item.type] || item.type}}</view>
           </view>

@@ -8,15 +8,15 @@ const { shareUrl } = require('../../config/index')
 const { TEMPLATES } = require('../../utils/templates')
 
 const TYPES = [
-  { key: 'text', label: '文本', icon: '📝' },
-  { key: 'url', label: '网址', icon: '🔗' },
-  { key: 'wifi', label: 'WiFi', icon: '📶' },
-  { key: 'vcard', label: '名片', icon: '👤' },
-  { key: 'phone', label: '电话', icon: '☎️' },
-  { key: 'sms', label: '短信', icon: '💬' },
-  { key: 'email', label: '邮箱', icon: '✉️' },
-  { key: 'file', label: '文件', icon: '📄' },
-  { key: 'page', label: '图文', icon: '📰' },
+  { key: 'url', label: '网址链接', icon: '🔗', desc: '扫码跳转网页', color: 'c-blue' },
+  { key: 'text', label: '文本', icon: '📝', desc: '任意文字内容', color: 'c-gray' },
+  { key: 'wifi', label: 'WiFi', icon: '📶', desc: '扫码连网', color: 'c-green' },
+  { key: 'vcard', label: '名片', icon: '👤', desc: '联系信息一键存', color: 'c-orange' },
+  { key: 'phone', label: '电话', icon: '☎️', desc: '扫码直接拨号', color: 'c-blue' },
+  { key: 'sms', label: '短信', icon: '💬', desc: '预填短信内容', color: 'c-green' },
+  { key: 'email', label: '邮箱', icon: '✉️', desc: '预填邮件内容', color: 'c-orange' },
+  { key: 'file', label: '文件', icon: '📄', desc: '扫码查看下载', color: 'c-gray' },
+  { key: 'page', label: '图文页', icon: '📰', desc: '图文混排活码', color: 'c-purple' },
 ]
 
 function defaultContent() {
@@ -52,6 +52,12 @@ Page({
     pageTitle: '',
     pageBlocks: [],
     tplSheet: false,
+  },
+
+  onShow() {
+    if (typeof this.getTabBar === 'function' && this.getTabBar()) {
+      this.getTabBar().setData({ selected: 0 })
+    }
   },
 
   openTemplates() {

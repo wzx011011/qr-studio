@@ -7,6 +7,12 @@ const LABELS = {
   phone: '电话', sms: '短信', email: '邮箱', file: '文件', form: '表单', page: '图文',
 }
 
+const TYPE_ICONS = {
+  text: ['📝', 'c-gray'], url: ['🔗', 'c-blue'], wifi: ['📶', 'c-green'], vcard: ['👤', 'c-orange'],
+  phone: ['☎️', 'c-blue'], sms: ['💬', 'c-green'], email: ['✉️', 'c-orange'], file: ['📄', 'c-gray'],
+  form: ['📋', 'c-purple'], page: ['📰', 'c-purple'],
+}
+
 function fmtTime(ts) {
   const d = new Date(ts * 1000)
   return d.getFullYear() + '/' + (d.getMonth() + 1) + '/' + d.getDate()
@@ -21,6 +27,9 @@ Page({
   },
 
   onShow() {
+    if (typeof this.getTabBar === 'function' && this.getTabBar()) {
+      this.getTabBar().setData({ selected: 2 })
+    }
     const logged = isLoggedIn()
     this.setData({ logged })
     if (logged) this.load()
@@ -36,6 +45,9 @@ Page({
       .then((codes) => {
         codes.forEach((c) => {
           c.createdAtText = fmtTime(c.createdAt)
+          const ic = TYPE_ICONS[c.type] || ['🏷️', 'c-gray']
+          c.icon = ic[0]
+          c.iconColor = ic[1]
         })
         this.setData({ codes, loading: false })
       })
