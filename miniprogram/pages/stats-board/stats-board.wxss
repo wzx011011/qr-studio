@@ -1,0 +1,65 @@
+.sum-row {
+  display: flex;
+  align-items: center;
+  padding: 40rpx 32rpx;
+}
+
+.sum-item {
+  flex: 1;
+  text-align: center;
+}
+
+.sum-num {
+  font-size: 64rpx;
+  font-weight: 700;
+  line-height: 1.2;
+}
+
+.sum-divider {
+  width: 1rpx;
+  height: 64rpx;
+  background: #eee;
+}
+
+.bar-row {
+  display: flex;
+  align-items: center;
+  margin-bottom: 20rpx;
+}
+
+.bar-name {
+  width: 180rpx;
+  font-size: 24rpx;
+  overflow: hidden;
+  white-space: nowrap;
+  text-overflow: ellipsis;
+  flex-shrink: 0;
+  margin-right: 16rpx;
+}
+
+.bar-track {
+  flex: 1;
+  height: 20rpx;
+  background: #f0f0f3;
+  border-radius: 10rpx;
+  overflow: hidden;
+}
+
+.bar-fill {
+  height: 100%;
+  background: #1a1a2e;
+  border-radius: 10rpx;
+}
+
+.bar-num {
+  width: 80rpx;
+  text-align: right;
+  font-size: 24rpx;
+  color: #666;
+  flex-shrink: 0;
+  margin-left: 16rpx;
+}
+
+.tip {
+  margin-top: 16rpx;
+}

@@ -16,6 +16,16 @@
   </block>
 
   <block wx:else>
+    <view class="card board-entry" bindtap="goBoard">
+      <view class="row-between">
+        <view>
+          <view class="board-title">📊 数据看板</view>
+          <view class="muted">扫码总量、Top 活码、最近创建</view>
+        </view>
+        <view class="board-arrow">›</view>
+      </view>
+    </view>
+
     <view wx:for="{{codes}}" wx:key="id" class="card code-item">
       <view class="row-between">
         <view class="code-title">{{item.title || labels[item.type] || item.type}}</view>
@@ -29,6 +39,7 @@
       <view class="actions">
         <view class="act" data-code="{{item.shareCode}}" bindtap="copyLink">复制链接</view>
         <view class="act" data-id="{{item.id}}" bindtap="goStats">统计</view>
+        <view wx:if="{{item.type==='form'}}" class="act" data-id="{{item.id}}" bindtap="goRecords">记录</view>
         <view class="act" data-id="{{item.id}}" bindtap="goEdit">编辑</view>
         <view class="act danger" data-id="{{item.id}}" data-idx="{{index}}" bindtap="del">删除</view>
       </view>

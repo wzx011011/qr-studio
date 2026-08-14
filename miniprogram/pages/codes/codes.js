@@ -64,6 +64,14 @@ Page({
     wx.navigateTo({ url: '/pages/codes-stats/codes-stats?id=' + e.currentTarget.dataset.id })
   },
 
+  goBoard() {
+    wx.navigateTo({ url: '/pages/stats-board/stats-board' })
+  },
+
+  goRecords(e) {
+    wx.navigateTo({ url: '/pages/records/records?id=' + e.currentTarget.dataset.id })
+  },
+
   goEdit(e) {
     wx.navigateTo({ url: '/pages/codes-edit/codes-edit?id=' + e.currentTarget.dataset.id })
   },

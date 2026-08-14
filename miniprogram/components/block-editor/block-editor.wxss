@@ -1,0 +1,92 @@
+.be-item {
+  background: #f8f8fa;
+  border-radius: 16rpx;
+  padding: 20rpx;
+  margin-bottom: 16rpx;
+}
+
+.be-head {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  margin-bottom: 12rpx;
+}
+
+.be-type {
+  font-size: 22rpx;
+  color: #999;
+  background: #ececf1;
+  border-radius: 8rpx;
+  padding: 4rpx 12rpx;
+}
+
+.be-ops {
+  display: flex;
+  gap: 18rpx;
+}
+
+.be-op {
+  color: #2c7be5;
+  font-size: 28rpx;
+  padding: 0 8rpx;
+}
+
+.be-op.danger {
+  color: #c92a2a;
+}
+
+.be-input {
+  background: #fff;
+  border-radius: 12rpx;
+  padding: 14rpx 18rpx;
+  font-size: 26rpx;
+  margin-bottom: 12rpx;
+}
+
+.be-input.ta {
+  min-height: 100rpx;
+  width: 100%;
+  box-sizing: border-box;
+}
+
+.be-img-btn {
+  margin-bottom: 12rpx;
+}
+
+.be-img-btn.ok {
+  color: #2f9e44;
+}
+
+.be-img {
+  width: 100%;
+  border-radius: 12rpx;
+  margin-bottom: 12rpx;
+}
+
+.be-divider {
+  height: 1rpx;
+  background: #ddd;
+  margin: 16rpx 0;
+}
+
+.be-empty {
+  color: #bbb;
+  font-size: 24rpx;
+  text-align: center;
+  padding: 32rpx 0;
+}
+
+.be-add {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 14rpx;
+  margin-top: 8rpx;
+}
+
+.be-add-chip {
+  background: #ececf1;
+  border-radius: 28rpx;
+  padding: 10rpx 26rpx;
+  font-size: 24rpx;
+  color: #444;
+}

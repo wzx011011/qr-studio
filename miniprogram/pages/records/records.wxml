@@ -1,0 +1,27 @@
+<view class="container">
+  <view wx:if="{{loading}}" class="muted center pad">加载中...</view>
+
+  <block wx:else>
+    <view class="card center">
+      <view class="stat-num">{{records.length}}</view>
+      <view class="muted">「{{title}}」收到的表单记录</view>
+    </view>
+
+    <view wx:if="{{records.length===0}}" class="card center pad">
+      <view class="muted">还没有人提交。分享活码给用户扫码填写后,记录会出现在这里。</view>
+    </view>
+
+    <view wx:for="{{records}}" wx:key="id" class="card rec" data-idx="{{index}}" bindtap="showDetail">
+      <view class="row-between">
+        <view class="rec-title">记录 #{{records.length - index}}</view>
+        <view class="muted">{{item.tsText}}</view>
+      </view>
+      <view class="rec-fields">
+        <view wx:for="{{item.preview}}" wx:for-item="p" wx:key="label" class="rec-field">
+          <text class="rec-label">{{p.label}}</text>
+          <text class="rec-value">{{p.value}}</text>
+        </view>
+      </view>
+    </view>
+  </block>
+</view>

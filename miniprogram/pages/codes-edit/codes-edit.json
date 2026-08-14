@@ -1,4 +1,6 @@
 {
-  "usingComponents": {},
+  "usingComponents": {
+    "block-editor": "/components/block-editor/block-editor"
+  },
   "navigationBarTitleText": "编辑活码"
 }

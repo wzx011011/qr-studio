@@ -5,6 +5,7 @@ const { uploadFile } = require('../../api/upload')
 const { isLoggedIn } = require('../../utils/auth')
 const { request } = require('../../utils/request')
 const { shareUrl } = require('../../config/index')
+const { TEMPLATES } = require('../../utils/templates')
 
 const TYPES = [
   { key: 'text', label: '文本' },
@@ -15,6 +16,7 @@ const TYPES = [
   { key: 'sms', label: '短信' },
   { key: 'email', label: '邮箱' },
   { key: 'file', label: '文件' },
+  { key: 'page', label: '图文' },
 ]
 
 function defaultContent() {
@@ -36,6 +38,8 @@ function defaultContent() {
 Page({
   data: {
     types: TYPES,
+    templates: TEMPLATES,
+    activeTpl: '',
     fgColors: ['#1a1a2e', '#2c7be5', '#c92a2a', '#2f9e44', '#f59f00', '#7048e8'],
     ecLevels: ['L', 'M', 'Q', 'H'],
     wifiEnc: ['WPA', 'WEP', 'nopass'],
@@ -45,6 +49,35 @@ Page({
     hasCode: false,
     savedShareCode: '',
     fileMeta: null,
+    pageTitle: '',
+    pageBlocks: [],
+  },
+
+  applyTemplate(e) {
+    const tpl = TEMPLATES.find((t) => t.id === e.currentTarget.dataset.id)
+    if (!tpl) return
+    const content = defaultContent()
+    content.type = tpl.type
+    Object.keys(tpl.content || {}).forEach((k) => {
+      content[k] = tpl.content[k]
+    })
+    const style = Object.assign(
+      { fgColor: '#1a1a2e', bgColor: '#ffffff', margin: 2, ecLevel: 'M' },
+      tpl.style || {},
+    )
+    this.setData({
+      activeTpl: tpl.id,
+      type: tpl.type,
+      content,
+      style,
+      hasCode: false,
+      savedShareCode: '',
+      fileMeta: null,
+      pageTitle: '',
+      pageBlocks: [],
+    })
+    wx.showToast({ title: '已套用「' + tpl.name + '」', icon: 'none' })
+    if (tpl.type !== 'file' && tpl.type !== 'page') this.computeAndRender()
   },
 
   selectType(e) {
@@ -52,11 +85,12 @@ Page({
     this.setData({
       type: key,
       'content.type': key,
+      activeTpl: '',
       hasCode: false,
       savedShareCode: '',
       fileMeta: null,
     })
-    if (key !== 'file') this.computeAndRender()
+    if (key !== 'file' && key !== 'page') this.computeAndRender()
   },
 
   onInput(e) {
@@ -80,13 +114,21 @@ Page({
   },
 
   computeAndRender() {
-    if (this.data.type === 'file') return
+    if (this.data.type === 'file' || this.data.type === 'page') return
     const payload = buildPayload(this.data.content)
     if (!payload) {
       this.setData({ hasCode: false })
       return
     }
     this.render(payload)
+  },
+
+  onPageTitle(e) {
+    this.setData({ pageTitle: e.detail.value })
+  },
+
+  onBlocksChange(e) {
+    this.setData({ pageBlocks: e.detail.blocks })
   },
 
   render(payload) {
@@ -150,6 +192,10 @@ Page({
       this.uploadAndSave()
       return
     }
+    if (this.data.type === 'page') {
+      this.savePageCode()
+      return
+    }
     const payload = buildPayload(this.data.content)
     if (!payload) {
       wx.showToast({ title: '请先填写内容', icon: 'none' })
@@ -171,6 +217,45 @@ Page({
           .then((code) => {
             wx.hideLoading()
             this.setData({ savedShareCode: code.shareCode })
+            wx.showToast({ title: '已存为活码', icon: 'success' })
+          })
+          .catch((e) => {
+            wx.hideLoading()
+            wx.showToast({ title: (e && e.message) || '保存失败', icon: 'none' })
+          })
+      })
+  },
+
+  savePageCode() {
+    const blocks = this.data.pageBlocks || []
+    if (!blocks.length) {
+      wx.showToast({ title: '请先添加内容区块', icon: 'none' })
+      return
+    }
+    const texts = blocks
+      .map((b) => b.text || b.label || b.caption || '')
+      .filter(Boolean)
+      .join('\n')
+    wx.showLoading({ title: '检测中', mask: true })
+    request({ url: '/api/wx/check-content', method: 'POST', data: { content: texts } })
+      .catch(() => ({ suggest: 'pass' }))
+      .then((r) => {
+        if (r.suggest === 'risk') {
+          wx.hideLoading()
+          wx.showToast({ title: '内容含违规信息', icon: 'none' })
+          return
+        }
+        wx.showLoading({ title: '保存中', mask: true })
+        createCode({
+          type: 'page',
+          title: this.data.pageTitle || '图文页',
+          content: { blocks },
+          style: this.data.style,
+        })
+          .then((code) => {
+            wx.hideLoading()
+            this.setData({ savedShareCode: code.shareCode })
+            this.render(shareUrl(code.shareCode))
             wx.showToast({ title: '已存为活码', icon: 'success' })
           })
           .catch((e) => {

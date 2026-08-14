@@ -1,0 +1,70 @@
+.seg {
+  display: flex;
+  background: #fff;
+  border-radius: 40rpx;
+  padding: 8rpx;
+  margin-bottom: 24rpx;
+}
+
+.seg-item {
+  flex: 1;
+  text-align: center;
+  padding: 16rpx 0;
+  border-radius: 32rpx;
+  font-size: 26rpx;
+  color: #666;
+}
+
+.seg-item.active {
+  background: #1a1a2e;
+  color: #fff;
+}
+
+.h-main {
+  flex: 1;
+  min-width: 0;
+}
+
+.h-title {
+  font-size: 30rpx;
+  font-weight: 600;
+  overflow: hidden;
+  white-space: nowrap;
+  text-overflow: ellipsis;
+}
+
+.h-sub {
+  color: #999;
+  font-size: 24rpx;
+  margin-top: 6rpx;
+}
+
+.h-sub.raw {
+  overflow: hidden;
+  white-space: nowrap;
+  text-overflow: ellipsis;
+}
+
+.h-fav {
+  font-size: 44rpx;
+  color: #ccc;
+  padding-left: 24rpx;
+  flex-shrink: 0;
+}
+
+.h-fav.on {
+  color: #f59f00;
+}
+
+.h-foot {
+  display: flex;
+  justify-content: space-between;
+  margin-top: 14rpx;
+  padding-top: 14rpx;
+  border-top: 1rpx solid #f0f0f0;
+  font-size: 22rpx;
+}
+
+.h-del {
+  color: #c92a2a;
+}

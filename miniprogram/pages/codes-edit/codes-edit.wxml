@@ -22,6 +22,10 @@
       <view class="field-label">文件</view>
       <view class="muted">{{fileName || '—'}}</view>
     </view>
+    <view wx:elif="{{type==='page'}}" class="card">
+      <view class="field-label">内容区块(扫码展示的图文)</view>
+      <block-editor blocks="{{pageBlocks}}" bindchange="onBlocksChange" />
+    </view>
     <view wx:else class="card">
       <view class="muted">该类型字段较多,如需修改内容请到「生成」页重新创建。这里可修改标题与样式。</view>
     </view>

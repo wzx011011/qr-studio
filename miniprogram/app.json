@@ -5,6 +5,9 @@
     "pages/codes/codes",
     "pages/codes-edit/codes-edit",
     "pages/codes-stats/codes-stats",
+    "pages/history/history",
+    "pages/records/records",
+    "pages/stats-board/stats-board",
     "pages/login/login"
   ],
   "window": {

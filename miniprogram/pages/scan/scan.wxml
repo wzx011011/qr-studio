@@ -3,14 +3,23 @@
     <view class="hero-title">扫一扫识别</view>
     <view class="muted">支持二维码 / 条码,可调用相机或从相册选择图片</view>
     <button class="btn-primary" bindtap="handleScan">开始扫码</button>
+    <button class="btn-ghost scan-second" bindtap="goHistory">历史 / 收藏</button>
   </view>
 
   <view wx:if="{{result}}" class="card">
     <view class="field-label">识别结果</view>
     <view class="result-text {{isUrl ? 'link' : ''}}" user-select decode>{{result}}</view>
-    <view class="muted" wx:if="{{isUrl}}">检测到链接,已为你提供复制</view>
+
+    <!-- 自家活码解析卡片 -->
+    <view wx:if="{{liveMeta}}" class="live-meta">
+      <view class="live-title">{{liveMeta.title || '未命名活码'}}</view>
+      <view class="muted">{{liveMeta.typeLabel}} · 已被扫 {{liveMeta.scanCount}} 次</view>
+      <view wx:if="{{liveMeta.descText}}" class="live-desc" user-select>{{liveMeta.descText}}</view>
+      <image wx:if="{{liveMeta.coverUrl}}" src="{{liveMeta.coverUrl}}" mode="widthFix" class="live-img" />
+    </view>
+
     <button class="btn-ghost" bindtap="copyResult">复制内容</button>
   </view>
 
-  <view class="muted center-tip">提示:微信扫一扫可识别相册中的二维码图片</view>
+  <view class="muted center-tip">扫过的活码会自动存进「历史」,可在上方查看</view>
 </view>

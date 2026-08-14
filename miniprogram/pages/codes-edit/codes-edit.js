@@ -20,6 +20,7 @@ Page({
     fileName: '',
     shareCode: '',
     editText: '',
+    pageBlocks: [],
     labels: LABELS,
     fgColors: ['#1a1a2e', '#2c7be5', '#c92a2a', '#2f9e44', '#f59f00', '#7048e8'],
     ecLevels: ['L', 'M', 'Q', 'H'],
@@ -43,6 +44,7 @@ Page({
           fileName: code.fileName || '',
           shareCode: code.shareCode,
           editText,
+          pageBlocks: (content.blocks || []).map((b) => Object.assign({}, b)),
         })
         this.render()
       })
@@ -72,6 +74,10 @@ Page({
   setEc(e) {
     this.setData({ 'style.ecLevel': e.currentTarget.dataset.e })
     this.render()
+  },
+
+  onBlocksChange(e) {
+    this.setData({ pageBlocks: e.detail.blocks })
   },
 
   currentPayload() {
@@ -105,10 +111,11 @@ Page({
   },
 
   save() {
-    const { id, title, type, content, style } = this.data
+    const { id, title, type, content, style, pageBlocks } = this.data
     const patch = { title, style }
-    // 文本类同步内容改动;其他类型内容不变(引导重建)
+    // 文本类同步内容改动;图文码同步区块;其他类型内容不变(引导重建)
     if (type === 'text' || type === 'url') patch.content = content
+    if (type === 'page') patch.content = { blocks: pageBlocks }
     this.setData({ saving: true })
     updateCode(id, patch)
       .then(() => {

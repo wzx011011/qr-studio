@@ -1,0 +1,70 @@
+// 内容模板库:一键填充内容+样式(纯客户端预设,不依赖后端)
+const TEMPLATES = [
+  {
+    id: 'url-home',
+    name: '官网链接',
+    icon: '🔗',
+    type: 'url',
+    desc: '个人主页/官网跳转',
+    content: { url: '' },
+  },
+  {
+    id: 'wifi',
+    name: 'WiFi 分享',
+    icon: '📶',
+    type: 'wifi',
+    desc: '客人扫码连网',
+    content: { wifi: { ssid: '', password: '', encryption: 'WPA', hidden: false } },
+  },
+  {
+    id: 'vcard-person',
+    name: '个人名片',
+    icon: '👤',
+    type: 'vcard',
+    desc: '姓名/电话/微信',
+    content: { vcard: { name: '', org: '', title: '', phone: '', email: '', url: '', address: '' } },
+  },
+  {
+    id: 'vcard-biz',
+    name: '企业名片',
+    icon: '🏢',
+    type: 'vcard',
+    desc: '公司/职位/地址',
+    content: { vcard: { name: '', org: '', title: '', phone: '', email: '', url: '', address: '' } },
+    style: { fgColor: '#2c7be5' },
+  },
+  {
+    id: 'text-notice',
+    name: '公告文本',
+    icon: '📢',
+    type: 'text',
+    desc: '活动/注意事项',
+    content: { text: '' },
+  },
+  {
+    id: 'page-intro',
+    name: '图文介绍页',
+    icon: '📰',
+    type: 'page',
+    desc: '图文混排活码',
+    content: {},
+  },
+  {
+    id: 'file-manual',
+    name: '说明书文件',
+    icon: '📄',
+    type: 'file',
+    desc: '扫码下载文档',
+    content: {},
+  },
+  {
+    id: 'phone-hotline',
+    name: '客服电话',
+    icon: '☎️',
+    type: 'phone',
+    desc: '一键拨号',
+    content: { phone: '' },
+  },
+]
+
+module.exports = { TEMPLATES }

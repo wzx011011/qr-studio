@@ -1,0 +1,39 @@
+<view class="be">
+  <view wx:for="{{list}}" wx:key="id" class="be-item">
+    <view class="be-head">
+      <text class="be-type">{{item.type==='heading'?'标题':item.type==='text'?'文本':item.type==='image'?'图片':item.type==='button'?'按钮':'分隔线'}}</text>
+      <view class="be-ops">
+        <text class="be-op" data-idx="{{index}}" data-dir="up" catchtap="moveBlock">↑</text>
+        <text class="be-op" data-idx="{{index}}" data-dir="down" catchtap="moveBlock">↓</text>
+        <text class="be-op danger" data-idx="{{index}}" catchtap="removeBlock">✕</text>
+      </view>
+    </view>
+
+    <block wx:if="{{item.type==='heading'}}">
+      <input class="be-input" value="{{item.text}}" data-idx="{{index}}" data-field="text" bindinput="onField" placeholder="标题文字" />
+    </block>
+    <block wx:elif="{{item.type==='text'}}">
+      <textarea class="be-input ta" auto-height value="{{item.text}}" data-idx="{{index}}" data-field="text" bindinput="onField" placeholder="正文内容" />
+    </block>
+    <block wx:elif="{{item.type==='image'}}">
+      <button class="be-img-btn {{item.url?'ok':''}}" size="mini" data-idx="{{index}}" bindtap="chooseImage" loading="{{uploadingIdx===index}}">
+        {{item.url?'重新选图':'选择图片并上传'}}
+      </button>
+      <image wx:if="{{item.url}}" src="{{item.url}}" mode="widthFix" class="be-img" />
+      <input class="be-input" value="{{item.caption}}" data-idx="{{index}}" data-field="caption" bindinput="onField" placeholder="图注(可选)" />
+    </block>
+    <block wx:elif="{{item.type==='button'}}">
+      <input class="be-input" value="{{item.label}}" data-idx="{{index}}" data-field="label" bindinput="onField" placeholder="按钮文字" />
+      <input class="be-input" value="{{item.href}}" data-idx="{{index}}" data-field="href" bindinput="onField" placeholder="https:// 跳转链接" />
+    </block>
+    <block wx:elif="{{item.type==='divider'}}">
+      <view class="be-divider"></view>
+    </block>
+  </view>
+
+  <view wx:if="{{!list.length}}" class="be-empty">还没有内容区块,点击下方按钮添加</view>
+
+  <view class="be-add">
+    <view wx:for="{{addTypes}}" wx:key="key" class="be-add-chip" data-t="{{item.key}}" bindtap="addBlock">+ {{item.label}}</view>
+  </view>
+</view>

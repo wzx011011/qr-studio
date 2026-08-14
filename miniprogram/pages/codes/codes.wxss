@@ -56,3 +56,18 @@
 .mb {
   margin-bottom: 24rpx;
 }
+
+.board-entry {
+  border: 2rpx solid #ececf1;
+}
+
+.board-title {
+  font-size: 30rpx;
+  font-weight: 600;
+}
+
+.board-arrow {
+  font-size: 48rpx;
+  color: #ccc;
+  line-height: 1;
+}

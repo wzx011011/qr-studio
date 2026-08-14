@@ -1,0 +1,38 @@
+.stat-num {
+  font-size: 76rpx;
+  font-weight: 700;
+  line-height: 1.2;
+}
+
+.rec-title {
+  font-size: 28rpx;
+  font-weight: 600;
+}
+
+.rec-fields {
+  margin-top: 14rpx;
+}
+
+.rec-field {
+  display: flex;
+  font-size: 24rpx;
+  margin-bottom: 8rpx;
+}
+
+.rec-label {
+  color: #999;
+  flex-shrink: 0;
+  margin-right: 16rpx;
+  max-width: 200rpx;
+  overflow: hidden;
+  white-space: nowrap;
+  text-overflow: ellipsis;
+}
+
+.rec-value {
+  color: #333;
+  flex: 1;
+  overflow: hidden;
+  white-space: nowrap;
+  text-overflow: ellipsis;
+}

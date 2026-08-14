@@ -1,4 +1,13 @@
 <view class="container">
+  <!-- 模板库 -->
+  <scroll-view scroll-x="true" class="type-bar" enhanced show-scrollbar="{{false}}">
+    <view wx:for="{{templates}}" wx:key="id"
+      class="tpl-chip {{activeTpl===item.id?'active':''}}"
+      data-id="{{item.id}}" bindtap="applyTemplate">
+      <text class="tpl-icon">{{item.icon}}</text> {{item.name}}
+    </view>
+  </scroll-view>
+
   <!-- 类型选择 -->
   <scroll-view scroll-x="true" class="type-bar" enhanced show-scrollbar="{{false}}">
     <view wx:for="{{types}}" wx:key="key"
@@ -72,6 +81,13 @@
       <button class="btn-ghost" bindtap="chooseFile">{{fileMeta?'重新选择文件':'选择文件(从聊天会话)'}}</button>
       <view wx:if="{{fileMeta}}" class="muted file-meta">{{fileMeta.fileName}}</view>
     </block>
+
+    <block wx:elif="{{type==='page'}}">
+      <view class="field-label">标题</view>
+      <input class="field-input" placeholder="图文页标题(如:产品介绍)" value="{{pageTitle}}" bindinput="onPageTitle" />
+      <view class="field-label">内容区块</view>
+      <block-editor blocks="{{pageBlocks}}" bindchange="onBlocksChange" />
+    </block>
   </view>
 
   <!-- 样式 -->
@@ -93,5 +109,5 @@
 
   <!-- 操作 -->
   <button class="btn-primary" bindtap="saveImage" disabled="{{!hasCode}}">保存到相册</button>
-  <button class="btn-ghost mt" bindtap="saveToCloud">{{type==='file'?'上传并存为活码':'存为活码'}}</button>
+  <button class="btn-ghost mt" bindtap="saveToCloud">{{type==='file'||type==='page'?'上传并存为活码':'存为活码'}}</button>
 </view>

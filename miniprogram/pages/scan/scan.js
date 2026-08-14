@@ -1,19 +1,76 @@
+const history = require('../../utils/history')
+const { getShare } = require('../../api/share')
+const { BASE_URL } = require('../../config/index')
+
+const TYPE_LABELS = {
+  text: '文本', url: '网址', wifi: 'WiFi', vcard: '名片', phone: '电话',
+  sms: '短信', email: '邮箱', file: '文件', form: '表单', page: '图文',
+}
+
+function extractShareCode(text) {
+  const m = /(?:https?:\/\/)?qr\.5945\.top\/share\/([A-Za-z0-9]+)/i.exec(text || '')
+  return m ? m[1] : null
+}
+
 Page({
   data: {
     result: '',
     isUrl: false,
+    liveMeta: null,
   },
 
   handleScan() {
     wx.scanCode({
-      onlyFromCamera: false, // 允许从相册选择
+      onlyFromCamera: false,
       scanType: ['qrCode', 'barCode'],
       success: (res) => {
         const r = res.result || ''
-        this.setData({ result: r, isUrl: /^https?:\/\//i.test(r) })
+        this.setData({ result: r, isUrl: /^https?:\/\//i.test(r), liveMeta: null })
+
+        const shareCode = extractShareCode(r)
+        if (shareCode) {
+          this.resolveLive(shareCode)
+        } else {
+          history.add({ kind: 'raw', text: r })
+        }
       },
       fail: () => {}, // 用户取消,不提示
     })
+  },
+
+  /** 识别自家活码:拉取元信息展示 + 记入历史 */
+  resolveLive(shareCode) {
+    getShare(shareCode)
+      .then((code) => {
+        const meta = {
+          title: code.title,
+          typeLabel: TYPE_LABELS[code.type] || code.type,
+          scanCount: code.scanCount,
+        }
+        // 图文码:取首段文本和首图做摘要
+        if (code.type === 'page' && code.content && Array.isArray(code.content.blocks)) {
+          const texts = code.content.blocks
+            .filter((b) => b.type === 'text' || b.type === 'heading')
+            .map((b) => b.text)
+            .filter(Boolean)
+          if (texts.length) meta.descText = texts.slice(0, 3).join(' · ')
+          const img = code.content.blocks.find((b) => b.type === 'image' && b.url)
+          if (img) meta.coverUrl = img.url
+        }
+        if (code.type === 'file') meta.descText = code.fileName || ''
+        this.setData({ liveMeta: meta })
+        history.add({
+          kind: 'live',
+          shareCode,
+          title: meta.title || meta.typeLabel + '码',
+          typeLabel: meta.typeLabel,
+          scanCount: meta.scanCount,
+        })
+      })
+      .catch(() => {
+        // 解析失败(码已删/网络问题)仍记原始结果
+        history.add({ kind: 'raw', text: this.data.result })
+      })
   },
 
   copyResult() {
@@ -21,5 +78,9 @@ Page({
       data: this.data.result,
       success: () => wx.showToast({ title: '已复制', icon: 'success' }),
     })
+  },
+
+  goHistory() {
+    wx.navigateTo({ url: '/pages/history/history' })
   },
 })
