@@ -36,6 +36,7 @@ export default function Dashboard() {
   const [codes, setCodes] = useState<QrRecord[]>([])
   const [loading, setLoading] = useState(true)
   const [batchFilter, setBatchFilter] = useState<string | null>(null)
+  const [folderFilter, setFolderFilter] = useState<string | null>(null)
   const [statsId, setStatsId] = useState<string | null>(null)
   const [recordsId, setRecordsId] = useState<string | null>(null)
   const [recordsFields, setRecordsFields] = useState<FormField[]>([])
@@ -67,9 +68,21 @@ export default function Dashboard() {
       .sort((a, b) => b.createdAt - a.createdAt)
   }, [codes])
 
+  // 分区列表(folder)
+  const folders = useMemo(() => {
+    const set = new Set<string>()
+    for (const c of codes) if (c.folder) set.add(c.folder)
+    return Array.from(set)
+  }, [codes])
+
   const filteredCodes = useMemo(
-    () => (batchFilter ? codes.filter((c) => c.batchId === batchFilter) : codes),
-    [codes, batchFilter],
+    () =>
+      codes.filter(
+        (c) =>
+          (!batchFilter || c.batchId === batchFilter) &&
+          (!folderFilter || c.folder === folderFilter),
+      ),
+    [codes, batchFilter, folderFilter],
   )
 
   const onCopy = async (c: QrRecord) => {
@@ -149,6 +162,33 @@ export default function Dashboard() {
                     onClick={() => setBatchFilter(batchFilter === b.batchId ? null : b.batchId)}
                   >
                     {b.batchId.slice(0, 6)}({b.count})
+                  </Button>
+                ))}
+              </CardContent>
+            </Card>
+          )}
+
+          {folders.length > 0 && (
+            <Card>
+              <CardContent className="flex flex-wrap items-center gap-2 p-3">
+                <span className="text-xs text-muted-foreground">分区:</span>
+                <Button
+                  size="sm"
+                  variant={!folderFilter ? 'default' : 'outline'}
+                  className={!folderFilter ? 'bg-emerald-600 hover:bg-emerald-700' : ''}
+                  onClick={() => setFolderFilter(null)}
+                >
+                  全部分区
+                </Button>
+                {folders.map((f) => (
+                  <Button
+                    key={f}
+                    size="sm"
+                    variant={folderFilter === f ? 'default' : 'outline'}
+                    className={folderFilter === f ? 'bg-emerald-600 hover:bg-emerald-700' : ''}
+                    onClick={() => setFolderFilter(folderFilter === f ? null : f)}
+                  >
+                    {f}
                   </Button>
                 ))}
               </CardContent>
