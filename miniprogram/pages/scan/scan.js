@@ -1,5 +1,5 @@
 const history = require('../../utils/history')
-const { getShare } = require('../../api/share')
+const { getShare, askAi } = require('../../api/share')
 const { BASE_URL } = require('../../config/index')
 
 const TYPE_LABELS = {
@@ -17,6 +17,9 @@ Page({
     result: '',
     isUrl: false,
     liveMeta: null,
+    aiQuestion: '',
+    aiAnswer: '',
+    aiBusy: false,
   },
 
   onShow() {
@@ -31,7 +34,7 @@ Page({
       scanType: ['qrCode', 'barCode'],
       success: (res) => {
         const r = res.result || ''
-        this.setData({ result: r, isUrl: /^https?:\/\//i.test(r), liveMeta: null })
+        this.setData({ result: r, isUrl: /^https?:\/\//i.test(r), liveMeta: null, aiQuestion: '', aiAnswer: '' })
 
         const shareCode = extractShareCode(r)
         if (shareCode) {
@@ -49,6 +52,8 @@ Page({
     getShare(shareCode)
       .then((code) => {
         const meta = {
+          shareCode,
+          aiReady: !!code.aiReady,
           title: code.title,
           typeLabel: TYPE_LABELS[code.type] || code.type,
           scanCount: code.scanCount,
@@ -84,6 +89,25 @@ Page({
       data: this.data.result,
       success: () => wx.showToast({ title: '已复制', icon: 'success' }),
     })
+  },
+
+  onAskInput(e) {
+    this.setData({ aiQuestion: e.detail.value })
+  },
+
+  /** AI 问答: 就扫到的活码内容提问 */
+  askAI() {
+    const q = (this.data.aiQuestion || '').trim()
+    const code = this.data.liveMeta && this.data.liveMeta.shareCode
+    if (!q || !code || this.data.aiBusy) return
+    this.setData({ aiBusy: true, aiAnswer: '' })
+    askAi(code, q)
+      .then((d) => this.setData({ aiAnswer: (d && d.answer) || '(空回答)' }))
+      .catch((e) => {
+        const msg = e && e.statusCode === 404 ? 'AI 功能未开启' : (e && e.message) || '提问失败'
+        wx.showToast({ title: msg, icon: 'none' })
+      })
+      .then(() => this.setData({ aiBusy: false }))
   },
 
   goHistory() {

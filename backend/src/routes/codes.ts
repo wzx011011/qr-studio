@@ -270,19 +270,24 @@ export const codesRoutes: FastifyPluginAsync = async (app) => {
     if (!parsed.success) return reply.code(400).send({ error: '参数错误', detail: parsed.error.flatten() })
 
     const insert = db.prepare(
-      `INSERT INTO form_records (id, codeId, data, ua, status, submitter) VALUES (?, ?, ?, ?, 'pending', ?)`,
+      `INSERT INTO form_records (id, codeId, data, ua, status, submitter, serial) VALUES (?, ?, ?, ?, 'pending', ?, ?)`,
     )
     db.exec('BEGIN')
     try {
-      for (const item of parsed.data.items) {
-        insert.run(generateId(), req.params.id, JSON.stringify(item), null, req.user.sub)
-      }
+      const base =
+        (db.prepare('SELECT COUNT(*) AS c FROM form_records WHERE codeId = ?').get(req.params.id) as { c: number }).c
+      const serials: number[] = []
+      parsed.data.items.forEach((item, i) => {
+        const serial = base + i + 1
+        insert.run(generateId(), req.params.id, JSON.stringify(item), null, req.user.sub, serial)
+        serials.push(serial)
+      })
       db.exec('COMMIT')
+      return { ok: true, count: parsed.data.items.length, serials }
     } catch (e) {
       db.exec('ROLLBACK')
       throw e
     }
-    return { ok: true, count: parsed.data.items.length }
   })
 
   // 表单记录导出 CSV(属主或协作者)

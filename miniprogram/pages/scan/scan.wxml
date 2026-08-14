@@ -22,6 +22,16 @@
       <image wx:if="{{liveMeta.coverUrl}}" src="{{liveMeta.coverUrl}}" mode="widthFix" class="live-img" />
     </view>
 
+    <!-- AI 问答(后端开启 AI 时展示) -->
+    <view wx:if="{{liveMeta && liveMeta.aiReady}}" class="ai-box">
+      <view class="ai-title">🤖 有疑问? 问问 AI</view>
+      <view class="ai-row">
+        <input class="ai-input" placeholder="这个页面讲了什么?" value="{{aiQuestion}}" bindinput="onAskInput" confirm-type="send" bindconfirm="askAI" />
+        <button class="btn-mini ai-btn" hover-class="btn-hover" disabled="{{aiBusy || !aiQuestion}}" bindtap="askAI">{{aiBusy ? '…' : '问'}}</button>
+      </view>
+      <view wx:if="{{aiAnswer}}" class="ai-answer" user-select>{{aiAnswer}}</view>
+    </view>
+
     <button class="btn-mini copy-btn" hover-class="btn-hover" bindtap="copyResult">复制内容</button>
   </view>
 

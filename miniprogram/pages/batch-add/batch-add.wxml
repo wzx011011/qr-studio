@@ -16,6 +16,9 @@
 
   <view class="card">
     <view class="card-title">粘贴数据(每行一条,逗号或 Tab 分隔)</view>
+    <view class="b-ai-row">
+      <button class="btn-mini" hover-class="btn-hover" disabled="{{aiBusy || !codeId || !fields.length}}" bindtap="aiGen">🤖 {{aiBusy ? 'AI 生成中...' : 'AI 生成示例行'}}</button>
+    </view>
     <view class="field">
       <textarea class="field-input ta b-ta" placeholder="张三,13800000000,备注&#10;李四,13900000000,备注" value="{{raw}}" bindinput="onRaw" maxlength="50000" />
     </view>

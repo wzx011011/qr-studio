@@ -135,7 +135,7 @@ export const workbenchRoutes: FastifyPluginAsync = async (app) => {
   app.get('/filled-records', { onRequest: [app.authenticate] }, async (req) => {
     const rows = db
       .prepare(
-        `SELECT r.id, r.data, r.status, r.createdAt, q.title AS codeTitle, q.shareCode, q.content AS codeContent
+        `SELECT r.id, r.data, r.status, r.serial, r.createdAt, q.title AS codeTitle, q.shareCode, q.content AS codeContent
          FROM form_records r JOIN qr_codes q ON q.id = r.codeId
          WHERE r.submitter = ?
          ORDER BY r.createdAt DESC LIMIT 200`,

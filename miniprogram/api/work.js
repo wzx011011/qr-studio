@@ -37,5 +37,5 @@ module.exports = {
   setRecordStatus: (codeId, rid, status) =>
     request({ url: '/api/codes/' + codeId + '/records/' + rid, method: 'PATCH', data: { status } }),
   batchAddRecords: (codeId, items) =>
-    request({ url: '/api/codes/' + codeId + '/records/batch', method: 'POST', data: { items } }).then((d) => d.count),
+    request({ url: '/api/codes/' + codeId + '/records/batch', method: 'POST', data: { items } }),
 }

@@ -25,3 +25,5 @@
   padding: 8rpx 0;
   word-break: break-all;
 }
+
+.b-ai-row { margin-bottom: 12rpx; }

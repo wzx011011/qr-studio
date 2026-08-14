@@ -7,6 +7,7 @@
       <view class="cell-main">
         <view class="cell-title row">
           <text>{{item.title}}</text>
+          <text wx:if="{{item.serial}}" class="f-serial">#{{item.serial}}</text>
           <view class="tag {{item.status==='approved'?'':item.status==='rejected'?'red':'orange'}}">
             {{item.status==='approved'?'已通过':item.status==='rejected'?'已拒绝':'待审核'}}
           </view>

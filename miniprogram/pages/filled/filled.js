@@ -36,6 +36,7 @@ Page({
               id: r.id,
               title: r.codeTitle || '表单',
               status: r.status,
+              serial: r.serial,
               summary,
               time: fmtTime(r.createdAt),
             }
