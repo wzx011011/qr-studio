@@ -22,6 +22,8 @@ export interface QrCode {
   fileName: string | null
   fileSize: number | null
   scanCount: number
+  batchId: string | null
+  serialNo: number | null
   createdAt: number
   updatedAt: number
 }
@@ -76,6 +78,8 @@ export function initSchema() {
       fileName TEXT,
       fileSize INTEGER,
       scanCount INTEGER NOT NULL DEFAULT 0,
+      batchId TEXT,
+      serialNo INTEGER,
       createdAt INTEGER NOT NULL DEFAULT (unixepoch()),
       updatedAt INTEGER NOT NULL DEFAULT (unixepoch())
     );
@@ -103,4 +107,7 @@ export function initSchema() {
   // 老库升级(幂等): users 加 plan / brandName 列
   if (!columnExists('users', 'plan')) db.exec(`ALTER TABLE users ADD COLUMN plan TEXT NOT NULL DEFAULT 'free'`)
   if (!columnExists('users', 'brandName')) db.exec(`ALTER TABLE users ADD COLUMN brandName TEXT`)
+  // 老库升级(幂等): qr_codes 加 batchId / serialNo 列(一物一码批量)
+  if (!columnExists('qr_codes', 'batchId')) db.exec(`ALTER TABLE qr_codes ADD COLUMN batchId TEXT`)
+  if (!columnExists('qr_codes', 'serialNo')) db.exec(`ALTER TABLE qr_codes ADD COLUMN serialNo INTEGER`)
 }

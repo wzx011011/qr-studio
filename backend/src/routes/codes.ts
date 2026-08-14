@@ -16,6 +16,17 @@ const createSchema = z.object({
   fileSize: z.number().int().nonnegative().optional(),
 })
 
+const batchSchema = z.object({
+  type: z.enum(['text', 'url']),
+  items: z.array(z.object({
+    title: z.string().max(100).optional(),
+    content: z.string().min(1).max(2000),
+  })).min(1).max(5000),
+  style: z.record(z.any()).optional(),
+  batchName: z.string().max(100).optional(),
+})
+const PLAN_BATCH_LIMIT: Record<string, number> = { free: 50, personal: 500, enterprise: 5000 }
+
 const updateSchema = z.object({
   title: z.string().max(100).optional(),
   content: z.record(z.any()).optional(),
@@ -37,6 +48,8 @@ function toView(row: QrCode) {
     fileName: row.fileName,
     fileSize: row.fileSize,
     scanCount: row.scanCount,
+    batchId: row.batchId,
+    serialNo: row.serialNo,
     createdAt: row.createdAt,
     updatedAt: row.updatedAt,
   }
@@ -84,6 +97,45 @@ export const codesRoutes: FastifyPluginAsync = async (app) => {
 
     const created = db.prepare('SELECT * FROM qr_codes WHERE id = ?').get(id) as unknown as QrCode
     return { code: toView(created) }
+  })
+
+  // 批量创建(一物一码): items -> 批量生成活码(带 batchId/serialNo), 按 plan 限流
+  app.post('/batch', { onRequest: [app.authenticate] }, async (req, reply) => {
+    const parsed = batchSchema.safeParse(req.body)
+    if (!parsed.success) return reply.code(400).send({ error: '参数错误', detail: parsed.error.flatten() })
+    const { type, items, style, batchName } = parsed.data
+
+    const user = db.prepare('SELECT plan FROM users WHERE id = ?').get(req.user.sub) as { plan: string } | undefined
+    const plan = user?.plan ?? 'free'
+    const limit = PLAN_BATCH_LIMIT[plan] ?? 50
+    if (items.length > limit) return reply.code(403).send({ error: `${plan} 版单次批量上限 ${limit} 个，请升级或分批` })
+
+    const styleJson = style ? JSON.stringify(style) : null
+    const batchId = generateId()
+    const insert = db.prepare(
+      `INSERT INTO qr_codes (id, ownerUserId, shareCode, type, title, content, style, batchId, serialNo)
+       VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)`,
+    )
+    const checkCode = db.prepare('SELECT id FROM qr_codes WHERE shareCode = ?')
+    const created: { id: string; shareCode: string; serialNo: number; title: string | null }[] = []
+
+    db.exec('BEGIN')
+    try {
+      items.forEach((item, i) => {
+        let shareCode = generateShareCode()
+        while (checkCode.get(shareCode)) shareCode = generateShareCode()
+        const newId = generateId()
+        const content = type === 'url' ? { type: 'url', url: item.content } : { type: 'text', text: item.content }
+        insert.run(newId, req.user.sub, shareCode, type, item.title ?? null, JSON.stringify(content), styleJson, batchId, i + 1)
+        created.push({ id: newId, shareCode, serialNo: i + 1, title: item.title ?? null })
+      })
+      db.exec('COMMIT')
+    } catch (e) {
+      db.exec('ROLLBACK')
+      throw e
+    }
+
+    return { batchId, batchName: batchName ?? null, count: created.length, codes: created }
   })
 
   // 详情(仅属主)

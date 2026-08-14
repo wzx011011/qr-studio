@@ -13,6 +13,8 @@ export interface QrRecord {
   fileName: string | null
   fileSize: number | null
   scanCount: number
+  batchId: string | null
+  serialNo: number | null
   createdAt: number
   updatedAt: number
 }
@@ -33,6 +35,36 @@ export async function listCodes() {
 
 export async function createCode(v: CreateCodeInput) {
   return http<{ code: QrRecord }>('/api/codes', {
+    method: 'POST',
+    body: JSON.stringify(v),
+  })
+}
+
+export interface BatchItem {
+  title?: string
+  content: string
+}
+export interface BulkCreateInput {
+  type: 'text' | 'url'
+  items: BatchItem[]
+  style?: StyleState
+  batchName?: string
+}
+export interface BulkCreatedCode {
+  id: string
+  shareCode: string
+  serialNo: number
+  title: string | null
+}
+export interface BulkCreateResult {
+  batchId: string
+  batchName: string | null
+  count: number
+  codes: BulkCreatedCode[]
+}
+
+export async function bulkCreateCodes(v: BulkCreateInput) {
+  return http<BulkCreateResult>('/api/codes/batch', {
     method: 'POST',
     body: JSON.stringify(v),
   })
