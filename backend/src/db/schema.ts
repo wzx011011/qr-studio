@@ -61,6 +61,20 @@ export interface FormRecord {
   createdAt: number
 }
 
+/** 扫码历史(云端同步,按用户隔离) */
+export interface ScanHistoryRow {
+  id: string
+  userId: string
+  kind: string
+  shareCode: string | null
+  title: string | null
+  typeLabel: string | null
+  text: string | null
+  scanCount: number
+  fav: number
+  createdAt: number
+}
+
 /** 检查某列是否存在(用于幂等 ALTER TABLE,SQLite 无 ADD COLUMN IF NOT EXISTS) */
 function columnExists(table: string, column: string): boolean {
   const rows = db.prepare(`PRAGMA table_info(${table})`).all() as { name: string }[]
@@ -133,6 +147,20 @@ export function initSchema() {
       PRIMARY KEY (codeId, userId)
     );
     CREATE INDEX IF NOT EXISTS idx_collab_user ON code_collaborators(userId);
+
+    CREATE TABLE IF NOT EXISTS scan_history (
+      id TEXT PRIMARY KEY,
+      userId TEXT NOT NULL REFERENCES users(id) ON DELETE CASCADE,
+      kind TEXT NOT NULL,
+      shareCode TEXT,
+      title TEXT,
+      typeLabel TEXT,
+      text TEXT,
+      scanCount INTEGER NOT NULL DEFAULT 0,
+      fav INTEGER NOT NULL DEFAULT 0,
+      createdAt INTEGER NOT NULL DEFAULT (unixepoch())
+    );
+    CREATE INDEX IF NOT EXISTS idx_history_user ON scan_history(userId);
   `)
   // 老库升级(幂等): users 加 plan / brandName 列
   if (!columnExists('users', 'plan')) db.exec(`ALTER TABLE users ADD COLUMN plan TEXT NOT NULL DEFAULT 'free'`)

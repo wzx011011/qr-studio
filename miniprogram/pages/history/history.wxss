@@ -20,6 +20,12 @@
   color: #fff;
 }
 
+.sync-tip {
+  text-align: center;
+  font-size: 22rpx;
+  margin-bottom: 16rpx;
+}
+
 .h-main {
   flex: 1;
   min-width: 0;

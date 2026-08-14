@@ -3,6 +3,8 @@
     <view class="seg-item {{tab==='all'?'active':''}}" data-tab="all" bindtap="switchTab">全部({{all.length}})</view>
     <view class="seg-item {{tab==='fav'?'active':''}}" data-tab="fav" bindtap="switchTab">收藏({{favList.length}})</view>
   </view>
+  <view wx:if="{{syncing}}" class="muted center sync-tip">云端同步中...</view>
+  <view wx:elif="{{logged}}" class="muted center sync-tip">已登录 · 历史云端同步</view>
 
   <block wx:if="{{shown.length}}">
     <view wx:for="{{shown}}" wx:key="ts" class="card h-item">

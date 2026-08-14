@@ -3,15 +3,23 @@
 
   <block wx:else>
     <view class="card center">
-      <view class="stat-num">{{records.length}}</view>
-      <view class="muted">「{{title}}」收到的表单记录</view>
+      <view class="stat-num">{{shown.length}}</view>
+      <view class="muted">「{{title}}」的表单记录(共 {{records.length}} 条)</view>
     </view>
 
-    <view wx:if="{{records.length===0}}" class="card center pad">
-      <view class="muted">还没有人提交。分享活码给用户扫码填写后,记录会出现在这里。</view>
+    <view class="card">
+      <input class="field-input" placeholder="🔍 按关键词筛选(如姓名、电话)" value="{{keyword}}" bindinput="onKeyword" />
+      <view class="rec-actions">
+        <button class="btn-ghost rec-btn" size="mini" bindtap="exportCsv">导出 CSV</button>
+        <button class="btn-ghost rec-btn" size="mini" bindtap="copyFiltered">复制当前结果</button>
+      </view>
     </view>
 
-    <view wx:for="{{records}}" wx:key="id" class="card rec" data-idx="{{index}}" bindtap="showDetail">
+    <view wx:if="{{shown.length===0}}" class="card center pad">
+      <view class="muted">{{records.length===0?'还没有人提交。分享活码给用户扫码填写后,记录会出现在这里。':'没有匹配「'+keyword+'」的记录'}}</view>
+    </view>
+
+    <view wx:for="{{shown}}" wx:key="id" class="card rec" data-idx="{{index}}" bindtap="showDetail">
       <view class="row-between">
         <view class="rec-title">记录 #{{records.length - index}}</view>
         <view class="muted">{{item.tsText}}</view>

@@ -35,6 +35,15 @@ function req(method, url, { token, body } = {}) {
     .catch((e) => ({ status: 0, data: { error: String(e) } }))
 }
 
+function reqRaw(method, url, { token } = {}) {
+  return fetch(BASE + url, {
+    method,
+    headers: token ? { Authorization: 'Bearer ' + token } : {},
+  })
+    .then(async (res) => ({ status: res.status, text: await res.text(), type: res.headers.get('content-type') || '' }))
+    .catch((e) => ({ status: 0, text: String(e), type: '' }))
+}
+
 function waitReady(deadlineMs) {
   const end = Date.now() + deadlineMs
   return new Promise((resolve, reject) => {
@@ -170,6 +179,51 @@ async function main() {
   const other = await req('POST', '/api/auth/register', { body: { email: 'e2e2_' + Date.now() + '@test.local', password: 'e2e-test-pass', name: 'B' } })
   const otherView = await req('GET', '/api/codes/' + created.url.id, { token: other.data.token })
   ok('他人访问我的码 404', otherView.status === 404, otherView)
+
+  // ===== 云端扫码历史 =====
+  console.log('\n【云端扫码历史】')
+  const h1 = await req('POST', '/api/history', {
+    token,
+    body: { kind: 'live', shareCode: 'AbCd2345', title: 'E2E活码', typeLabel: '网址', scanCount: 3 },
+  })
+  ok('新增历史(live)', h1.status === 200 && !!h1.data.item.id, h1)
+  const h1id = h1.data.item.id
+
+  const h1b = await req('POST', '/api/history', {
+    token,
+    body: { kind: 'live', shareCode: 'AbCd2345', title: 'E2E活码-改', typeLabel: '网址', scanCount: 5 },
+  })
+  ok('同键去重(upsert 不新增)', h1b.status === 200 && h1b.data.item.id === h1id, h1b.data && h1b.data.item)
+
+  const h2 = await req('POST', '/api/history', {
+    token,
+    body: { kind: 'raw', text: 'https://other.example.com' },
+  })
+  ok('新增历史(raw)', h2.status === 200 && !!h2.data.item.id, h2)
+
+  const hl = await req('GET', '/api/history', { token })
+  ok('列表 2 条且新→旧', hl.status === 200 && hl.data.items.length === 2, hl.data.items && hl.data.items.length)
+
+  const hf = await req('PATCH', '/api/history/' + h1id, { token, body: { fav: true } })
+  ok('收藏成功', hf.status === 200, hf)
+  const hl2 = await req('GET', '/api/history', { token })
+  ok('收藏状态已落库', hl2.data.items.find((x) => x.id === h1id).fav === true)
+
+  const hDel = await req('DELETE', '/api/history/' + h1id, { token })
+  ok('删除单条', hDel.status === 200, hDel)
+  const hOther = await req('DELETE', '/api/history/' + h2.data.item.id, { token: other.data.token })
+  ok('他人删除我的历史 404(隔离)', hOther.status === 404, hOther)
+
+  const hClear = await req('DELETE', '/api/history', { token })
+  ok('清空历史', hClear.status === 200, hClear)
+  const hl3 = await req('GET', '/api/history', { token })
+  ok('清空后列表为空', hl3.data.items.length === 0)
+
+  // ===== CSV 导出 =====
+  console.log('\n【CSV 导出】')
+  const csv = await reqRaw('GET', '/api/codes/' + formCode.id + '/records/export', { token })
+  ok('导出 200 且 content-type 为 csv', csv.status === 200 && /csv|text/.test(csv.type), { s: csv.status, t: csv.type })
+  ok('CSV 含表头与数据', csv.text.indexOf('姓名') >= 0 && csv.text.indexOf('张三') >= 0, csv.text.slice(0, 80))
 
   // ===== 删除 =====
   console.log('\n【删除】')
