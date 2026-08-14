@@ -28,3 +28,10 @@ dist-ssr
 
 # FRP 部署文档(含敏感 token,不入库)
 FRP-DEPLOY.md
+
+# 小程序 npm 构建产物(开发者工具「构建 npm」生成,可随时重建)
+miniprogram/miniprogram_npm/
+
+# 小程序 CI 密钥与预览产物(敏感/可生成,不入库)
+miniprogram/private.key
+miniprogram/preview.jpg

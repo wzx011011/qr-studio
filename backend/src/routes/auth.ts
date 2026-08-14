@@ -4,6 +4,7 @@ import { db } from '../db'
 import type { User } from '../db/schema'
 import { hashPassword, verifyPassword, publicUser } from '../lib/auth'
 import { generateId, generateApiKey } from '../lib/share-code'
+import { code2session } from '../lib/wx'
 
 const credentials = z.object({
   email: z.string().email(),
@@ -44,6 +45,37 @@ export const authRoutes: FastifyPluginAsync = async (app) => {
     if (!user || !verifyPassword(password, user.passwordHash)) {
       return reply.code(401).send({ error: '邮箱或密码错误' })
     }
+    const token = app.jwt.sign({ sub: user.id }, { expiresIn: '7d' })
+    return { user: publicUser(user), token }
+  })
+
+  // 微信小程序登录:wx.login 的 code 换 openid,查/建用户后签发同样的 JWT
+  app.post('/wx-login', async (req, reply) => {
+    const parsed = z.object({ code: z.string().min(1) }).safeParse(req.body)
+    if (!parsed.success) {
+      return reply.code(400).send({ error: '参数错误', detail: parsed.error.flatten() })
+    }
+    const { code } = parsed.data
+
+    let openid: string
+    try {
+      openid = (await code2session(code)).openid
+    } catch {
+      return reply.code(400).send({ error: '微信登录失败,code 无效或已过期' })
+    }
+
+    let user = db.prepare('SELECT * FROM users WHERE openid = ?').get(openid) as unknown as
+      | User
+      | undefined
+    if (!user) {
+      // 首次登录自动建号:email/passwordHash 用占位(满足 NOT NULL,永不用于登录)
+      const id = generateId()
+      db.prepare(
+        'INSERT INTO users (id, email, name, passwordHash, openid) VALUES (?, ?, ?, ?, ?)',
+      ).run(id, `wx_${openid}@local`, '微信用户', hashPassword(generateId()), openid)
+      user = db.prepare('SELECT * FROM users WHERE id = ?').get(id) as unknown as User
+    }
+
     const token = app.jwt.sign({ sub: user.id }, { expiresIn: '7d' })
     return { user: publicUser(user), token }
   })

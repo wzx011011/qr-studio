@@ -20,5 +20,8 @@ export const env = {
   SMTP_USER: process.env.SMTP_USER ?? '',
   SMTP_PASS: process.env.SMTP_PASS ?? '',
   SMTP_FROM: process.env.SMTP_FROM ?? '',
+  // 微信小程序:AppID / AppSecret(联调时填,留空则微信相关接口会报错但后端仍可启动)
+  WX_APPID: process.env.WX_APPID ?? '',
+  WX_SECRET: process.env.WX_SECRET ?? '',
   isProd: process.env.NODE_ENV === 'production',
 }

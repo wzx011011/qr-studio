@@ -9,6 +9,8 @@ export interface User {
   brandName: string | null
   apiKey: string | null
   createdAt: number
+  /** 微信 openid(微信登录用户才有,邮箱注册用户为 null) */
+  openid?: string | null
 }
 
 export interface QrCode {
@@ -59,15 +61,16 @@ export interface FormRecord {
   createdAt: number
 }
 
+/** 检查某列是否存在(用于幂等 ALTER TABLE,SQLite 无 ADD COLUMN IF NOT EXISTS) */
+function columnExists(table: string, column: string): boolean {
+  const rows = db.prepare(`PRAGMA table_info(${table})`).all() as { name: string }[]
+  return rows.some((r) => r.name === column)
+}
+
 /**
  * 启动时建表(幂等)。
  * 不使用独立迁移工具:结构变更时手动在此追加 ALTER 语句。
  */
-function columnExists(table: string, col: string): boolean {
-  const rows = db.prepare(`PRAGMA table_info(${table})`).all() as { name: string }[]
-  return rows.some((r) => r.name === col)
-}
-
 export function initSchema() {
   db.exec(`
     CREATE TABLE IF NOT EXISTS users (
@@ -145,4 +148,11 @@ export function initSchema() {
   // 开放API密钥 / 扫码城市
   if (!columnExists('users', 'apiKey')) db.exec(`ALTER TABLE users ADD COLUMN apiKey TEXT`)
   if (!columnExists('scans', 'city')) db.exec(`ALTER TABLE scans ADD COLUMN city TEXT`)
+  // 微信登录:users 表追加 openid 列(幂等;SQLite 无 ADD COLUMN IF NOT EXISTS)
+  if (!columnExists('users', 'openid')) {
+    db.exec('ALTER TABLE users ADD COLUMN openid TEXT')
+  }
+  db.exec(
+    'CREATE UNIQUE INDEX IF NOT EXISTS idx_users_openid ON users(openid) WHERE openid IS NOT NULL',
+  )
 }

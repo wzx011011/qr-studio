@@ -11,6 +11,7 @@ import { codesRoutes } from './routes/codes'
 import { uploadRoutes } from './routes/upload'
 import { shareRoutes } from './routes/share'
 import { openRoutes } from './routes/open'
+import { wxRoutes } from './routes/wx'
 
 // 启动时建表(幂等)
 initSchema()
@@ -28,6 +29,7 @@ await app.register(codesRoutes, { prefix: '/api/codes' })
 await app.register(uploadRoutes, { prefix: '/api/upload' })
 await app.register(shareRoutes, { prefix: '/api/share' })
 await app.register(openRoutes, { prefix: '/api/open' })
+await app.register(wxRoutes, { prefix: '/api/wx' })
 
 // 文件静态服务:/uploads/* → UPLOAD_DIR
 await app.register(staticPlugin, {

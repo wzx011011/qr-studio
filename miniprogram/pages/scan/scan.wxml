@@ -1,0 +1,16 @@
+<view class="container">
+  <view class="card scan-hero">
+    <view class="hero-title">扫一扫识别</view>
+    <view class="muted">支持二维码 / 条码,可调用相机或从相册选择图片</view>
+    <button class="btn-primary" bindtap="handleScan">开始扫码</button>
+  </view>
+
+  <view wx:if="{{result}}" class="card">
+    <view class="field-label">识别结果</view>
+    <view class="result-text {{isUrl ? 'link' : ''}}" user-select decode>{{result}}</view>
+    <view class="muted" wx:if="{{isUrl}}">检测到链接,已为你提供复制</view>
+    <button class="btn-ghost" bindtap="copyResult">复制内容</button>
+  </view>
+
+  <view class="muted center-tip">提示:微信扫一扫可识别相册中的二维码图片</view>
+</view>
