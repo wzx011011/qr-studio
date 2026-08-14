@@ -25,6 +25,9 @@ services:
       - DATA_DIR=/app/data
       - UPLOAD_DIR=/app/uploads
       - UPLOAD_LIMIT=52428800
+      # 微信小程序登录/内容安全(缺 SECRET 时微信相关接口报错,其余不受影响)
+      - WX_APPID=${WX_APPID:-wxb03f82f17b65d9c2}
+      - WX_SECRET=${WX_SECRET:-}
     volumes:
       - ./data:/app/data      # SQLite 数据库文件(持久化)
       - ./uploads:/app/uploads # 上传的文件(持久化)

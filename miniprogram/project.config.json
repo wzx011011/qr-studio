@@ -2,7 +2,7 @@
   "miniprogramRoot": "./",
   "projectname": "qr-studio-mp",
   "description": "码力 - 二维码生成与活码管理",
-  "appid": "touristappid",
+  "appid": "wxb03f82f17b65d9c2",
   "setting": {
     "es6": true,
     "enhance": true,
