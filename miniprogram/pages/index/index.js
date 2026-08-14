@@ -33,6 +33,48 @@ const TYPE_LABELS = {
   form: '表单',
 }
 
+// 表单字段类型(与 H5 FormFiller 支持的类型一致)
+const FIELD_TYPES = [
+  { value: 'text', label: '单行文本' },
+  { value: 'textarea', label: '多行文本' },
+  { value: 'number', label: '数字' },
+  { value: 'radio', label: '单选' },
+  { value: 'checkbox', label: '多选' },
+  { value: 'select', label: '下拉选择' },
+  { value: 'date', label: '日期' },
+  { value: 'image', label: '拍照/图片' },
+  { value: 'file', label: '文件' },
+  { value: 'signature', label: '手写签名' },
+]
+const FIELD_TYPE_LABELS = {}
+FIELD_TYPES.forEach((t) => (FIELD_TYPE_LABELS[t.value] = t.label))
+const OPTIONABLE = ['radio', 'checkbox', 'select']
+
+/** 给字段补上编辑态展示属性(typeLabel/hasOptions/optionsText) */
+function decorateFields(fields) {
+  return (fields || []).map((f) => ({
+    id: f.id,
+    type: f.type,
+    label: f.label,
+    required: !!f.required,
+    placeholder: f.placeholder || '',
+    options: f.options || [],
+    typeLabel: FIELD_TYPE_LABELS[f.type] || f.type,
+    hasOptions: OPTIONABLE.indexOf(f.type) >= 0,
+    optionsText: (f.options || []).join(','),
+  }))
+}
+
+/** 去掉展示属性,只留后端/H5 认识的字段 */
+function stripFields(fields) {
+  return (fields || []).map((f) => {
+    const out = { id: f.id, type: f.type, label: f.label, required: !!f.required }
+    if (f.placeholder) out.placeholder = f.placeholder
+    if (OPTIONABLE.indexOf(f.type) >= 0 && f.options && f.options.length) out.options = f.options
+    return out
+  })
+}
+
 function defaultContent() {
   return {
     type: 'text',
@@ -72,6 +114,7 @@ Page({
     // 表单模板
     formTitle: '',
     formFields: [],
+    fieldTypes: FIELD_TYPES,
     // 样式折叠
     styleFold: false,
     fgColors: ['#1a1a2e', '#2f9e44', '#237df5', '#c92a2a', '#f59f00', '#7048e8'],
@@ -146,6 +189,72 @@ Page({
 
   onFormTitle(e) {
     this.setData({ formTitle: e.detail.value })
+  },
+
+  // ---------- 表单字段编辑 ----------
+  onFieldLabel(e) {
+    const idx = e.currentTarget.dataset.idx
+    this.setData({ ['formFields[' + idx + '].label']: e.detail.value })
+  },
+
+  toggleFieldRequired(e) {
+    const idx = e.currentTarget.dataset.idx
+    this.setData({ ['formFields[' + idx + '].required']: e.detail.value })
+  },
+
+  onFieldType(e) {
+    const idx = e.currentTarget.dataset.idx
+    const t = FIELD_TYPES[Number(e.detail.value)]
+    if (!t) return
+    const patch = { ['formFields[' + idx + '].type']: t.value, ['formFields[' + idx + '].typeLabel']: t.label }
+    const hasOptions = OPTIONABLE.indexOf(t.value) >= 0
+    patch['formFields[' + idx + '].hasOptions'] = hasOptions
+    if (hasOptions) {
+      const cur = this.data.formFields[idx].options
+      const opts = cur && cur.length ? cur : ['选项1', '选项2']
+      patch['formFields[' + idx + '].options'] = opts
+      patch['formFields[' + idx + '].optionsText'] = opts.join(',')
+    }
+    this.setData(patch)
+  },
+
+  onFieldOptions(e) {
+    const idx = e.currentTarget.dataset.idx
+    const text = e.detail.value
+    const options = text.split(/[,，、\n]/).map((s) => s.trim()).filter(Boolean)
+    this.setData({
+      ['formFields[' + idx + '].optionsText']: text,
+      ['formFields[' + idx + '].options']: options,
+    })
+  },
+
+  addField(e) {
+    const t = FIELD_TYPES[Number(e.detail.value)]
+    if (!t) return
+    const list = this.data.formFields.slice()
+    const f = { id: 'f' + Date.now().toString(36) + Math.floor(Math.random() * 100), type: t.value, label: t.label, required: false, options: [] }
+    if (OPTIONABLE.indexOf(t.value) >= 0) f.options = ['选项1', '选项2']
+    list.push(f)
+    this.setData({ formFields: decorateFields(list) })
+  },
+
+  removeField(e) {
+    const idx = e.currentTarget.dataset.idx
+    const list = this.data.formFields.slice()
+    list.splice(idx, 1)
+    this.setData({ formFields: decorateFields(list) })
+  },
+
+  moveField(e) {
+    const { idx, dir } = e.currentTarget.dataset
+    const i = Number(idx)
+    const to = dir === 'up' ? i - 1 : i + 1
+    const list = this.data.formFields.slice()
+    if (to < 0 || to >= list.length) return
+    const t = list[i]
+    list[i] = list[to]
+    list[to] = t
+    this.setData({ formFields: decorateFields(list) })
   },
 
   setWifiEnc(e) {
@@ -388,14 +497,14 @@ Page({
   // 表单模板 → 表单活码(扫码进入 H5 填写)
   saveFormCode() {
     if (!this.data.formFields.length) {
-      wx.showToast({ title: '请先套用表单模板', icon: 'none' })
+      wx.showToast({ title: '请先添加表单字段', icon: 'none' })
       return
     }
     wx.showLoading({ title: '保存中', mask: true })
     createCode({
       type: 'form',
       title: this.data.formTitle || '表单',
-      content: { fields: this.data.formFields },
+      content: { fields: stripFields(this.data.formFields) },
       style: this.data.style,
     })
       .then((code) => {
@@ -617,11 +726,11 @@ Page({
         type: 'form',
         typeLabel: '表单',
         formTitle: tpl.name,
-        formFields: (tpl.content && tpl.content.fields) || [],
+        formFields: decorateFields((tpl.content && tpl.content.fields) || []),
         hasCode: false,
         savedShareCode: '',
       })
-      wx.showToast({ title: '已套用「' + tpl.name + '」,点生成即可', icon: 'none' })
+      wx.showToast({ title: '已套用「' + tpl.name + '」,字段可编辑', icon: 'none' })
       return
     }
 
@@ -676,7 +785,7 @@ Page({
       content = { url: d.content.url }
     } else if (d.type === 'form' && d.formFields.length) {
       name = d.formTitle || '我的表单'
-      content = { fields: d.formFields }
+      content = { fields: stripFields(d.formFields) }
     }
     if (!content) {
       wx.showToast({ title: '先填写内容再保存模板', icon: 'none' })

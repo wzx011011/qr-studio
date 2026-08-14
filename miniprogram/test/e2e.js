@@ -104,19 +104,29 @@ function navBack() {
   ).then(() => delay(600))
 }
 
-/** reLaunch 带重试 + 宽超时:偶发 getPageMetaByWebviewId null / Uncaught,重试即好;
- *  tab 页兜底用 switchTab(同为目标是 tabBar 页时) */
+/** 导航:tab 页优先 switchTab(更稳),失败再 reLaunch;非 tab 页直接 reLaunch(带重试) */
+const TAB_PAGES = ['pages/home/home', 'pages/index/index', 'pages/work/work', 'pages/me/me']
 async function reLaunch(url) {
+  const route = url.split('?')[0].replace(/^\//, '')
+  if (TAB_PAGES.indexOf(route) >= 0) {
+    for (let i = 0; i < 2; i++) {
+      try {
+        await withTimeout(mp.switchTab(url), 30000, 'switchTab ' + url)
+        return
+      } catch (e) {
+        await delay(1500)
+      }
+    }
+  }
   let lastErr = null
-  for (let i = 0; i < 4; i++) {
+  for (let i = 0; i < 3; i++) {
     try {
       await withTimeout(mp.reLaunch(url), 60000, 'reLaunch ' + url)
       return
     } catch (e) {
       lastErr = e
       await delay(2500)
-      if (i === 1) {
-        // 第二次失败后尝试 switchTab 兜底(tab 页有效)
+      if (i === 1 && TAB_PAGES.indexOf(route) >= 0) {
         try {
           await withTimeout(mp.switchTab(url), 30000, 'switchTab ' + url)
           return
@@ -225,6 +235,30 @@ async function main() {
     ok('套用 WiFi 模板切换类型', tpl.type === 'wifi' && tpl.typeLabel === 'WiFi', { type: tpl.type })
   })
 
+  await step('T3b 表单字段可编辑(区域巡查模板)', async () => {
+    console.log('【T3b 表单字段编辑器】')
+    await callPage('applyTemplateById', 'form-area')
+    await delay(300)
+    let d = (await cur()).d
+    ok('区域巡查模板带字段', d.type === 'form' && d.formFields.length >= 3, { n: d.formFields.length })
+    // 改字段名
+    await callPage('onFieldLabel', { currentTarget: { dataset: { idx: 0 } }, detail: { value: 'E2E巡查点' } })
+    // 换类型(下拉选择 picker 索引 6 = date)
+    await callPage('onFieldType', { currentTarget: { dataset: { idx: 1 } }, detail: { value: '6' } })
+    // 新增字段(单行文本 = 索引 0)
+    await callPage('addField', { detail: { value: '0' } })
+    await delay(200)
+    d = (await cur()).d
+    ok('字段名已修改', d.formFields[0].label === 'E2E巡查点', d.formFields[0].label)
+    ok('字段类型已切换(date)', d.formFields[1].type === 'date' && d.formFields[1].typeLabel === '日期', d.formFields[1].type)
+    ok('新增字段成功', d.formFields.length >= 4 && d.formFields[d.formFields.length - 1].type === 'text', d.formFields.length)
+    // 删除一个字段
+    await callPage('removeField', { currentTarget: { dataset: { idx: d.formFields.length - 1 } } })
+    await delay(200)
+    d = (await cur()).d
+    ok('删除字段成功', d.formFields.length === 3 || d.formFields.length === 4, d.formFields.length)
+  })
+
   await step('T4 扫码与历史页', async () => {
     console.log('【T4 扫码与历史页】')
     await reLaunch('/pages/scan/scan')
@@ -289,12 +323,13 @@ async function main() {
     await delay(1000)
     const cd = (await cur()).d
     ok('全部活码页已登录且列表加载', cd.logged === true && Array.isArray(cd.codes), { logged: cd.logged })
-    await callPage('goBoard')
+    // 直接 reLaunch 进看板(保持栈深 1;navigateTo+navigateBack 会留下两层栈,
+    //  之后 switchTab/reLaunch 在该环境全部抛异常 —— 已实测)
+    await reLaunch('/pages/stats-board/stats-board')
     await waitRoute('pages/stats-board/stats-board')
     await delay(1200)
     const bd = (await cur()).d
     ok('看板:总数与累计扫码为数字', typeof bd.totalScans === 'number' && Array.isArray(bd.codes), { total: bd.totalScans })
-    await T(mp.navigateBack(), '返回')
   })
 
   await step('T9 首页(品牌头+宫格+扫过的码)', async () => {

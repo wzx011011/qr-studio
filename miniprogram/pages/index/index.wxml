@@ -84,12 +84,34 @@
       </block>
 
       <block wx:elif="{{type==='form'}}">
-        <view class="field"><view class="field-label">表单标题</view><input class="field-input" value="{{formTitle}}" bindinput="onFormTitle" /></view>
-        <view class="form-fields">
-          <view class="row form-field-item" wx:for="{{formFields}}" wx:key="id">
-            <view class="form-field-label">{{item.label}}{{item.required?'*':''}}</view>
-            <view class="muted">{{item.type}}</view>
+        <view class="field"><view class="field-label">表单标题</view><input class="field-input" placeholder="如:区域巡查上报" value="{{formTitle}}" bindinput="onFormTitle" /></view>
+        <view class="field-label">表单字段(可改名/换类型/必填/排序/删除)</view>
+        <view class="fe-list">
+          <view class="fe-item" wx:for="{{formFields}}" wx:key="id">
+            <view class="fe-head">
+              <input class="fe-label-input" value="{{item.label}}" placeholder="字段名称" data-idx="{{index}}" bindinput="onFieldLabel" />
+              <view class="fe-ops">
+                <text class="fe-op" data-idx="{{index}}" data-dir="up" catchtap="moveField">↑</text>
+                <text class="fe-op" data-idx="{{index}}" data-dir="down" catchtap="moveField">↓</text>
+                <text class="fe-op danger" data-idx="{{index}}" catchtap="removeField">✕</text>
+              </view>
+            </view>
+            <view class="row-between fe-meta">
+              <picker mode="selector" range="{{fieldTypes}}" range-key="label" data-idx="{{index}}" bindchange="onFieldType">
+                <view class="fe-type-tag">{{item.typeLabel}} ▾</view>
+              </picker>
+              <view class="row fe-req">
+                <text class="muted">必填</text>
+                <switch class="fe-switch" checked="{{item.required}}" color="#07c160" data-idx="{{index}}" bindchange="toggleFieldRequired" />
+              </view>
+            </view>
+            <view wx:if="{{item.hasOptions}}" class="fe-options-wrap">
+              <textarea class="fe-options" value="{{item.optionsText}}" placeholder="选项,用逗号分隔(如:无异常,有隐患)" auto-height data-idx="{{index}}" bindinput="onFieldOptions" />
+            </view>
           </view>
+          <picker mode="selector" range="{{fieldTypes}}" range-key="label" bindchange="addField">
+            <view class="fe-add">＋ 添加字段</view>
+          </picker>
         </view>
         <view class="muted form-tip">扫码者在手机页面上填写提交,记录进入「工作台-表单数据」</view>
       </block>
