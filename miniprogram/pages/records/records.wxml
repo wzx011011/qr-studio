@@ -2,6 +2,33 @@
 
   <view wx:if="{{loading}}" class="empty"><view class="empty-text">加载中...</view></view>
 
+  <!-- ===== 总览模式(工作台-表单数据直入) ===== -->
+  <block wx:elif="{{mode==='all'}}">
+    <view class="rec-hero">
+      <view class="rec-hero-num">{{forms.length}}</view>
+      <view class="rec-hero-label">个表单码</view>
+    </view>
+
+    <view wx:if="{{forms.length===0}}" class="empty">
+      <view class="empty-icon">📋</view>
+      <view class="empty-text">还没有表单活码</view>
+      <view class="empty-text">到「生码-模板库」套用签到/巡检模板即可创建</view>
+    </view>
+
+    <view wx:else class="card">
+      <view class="cell" wx:for="{{forms}}" wx:key="id" hover-class="cell-hover" data-idx="{{index}}" bindtap="openForm">
+        <view class="ic c-orange">📋</view>
+        <view class="cell-main">
+          <view class="cell-title">{{item.title}}</view>
+          <view class="cell-sub">{{item.lastText}}{{item.fieldLabels ? ' · ' + item.fieldLabels : ''}}</view>
+        </view>
+        <view class="tag">{{item.count}} 条</view>
+        <view class="cell-arrow">›</view>
+      </view>
+    </view>
+  </block>
+
+  <!-- ===== 单表记录模式 ===== -->
   <block wx:else>
     <!-- 概览 -->
     <view class="rec-hero">

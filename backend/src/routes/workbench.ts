@@ -26,6 +26,17 @@ function periodStart(freq: string): number {
   return Math.floor(day0.getTime() / 1000)
 }
 
+/** 从码 content 解析表单字段定义 [{id,label}](非表单码返回 []) */
+function fieldsOf(content: string | null): { id: string; label: string }[] {
+  if (!content) return []
+  try {
+    const fields = (JSON.parse(content).fields ?? []) as { id: string; label?: string }[]
+    return fields.map((f) => ({ id: f.id, label: f.label || f.id }))
+  } catch {
+    return []
+  }
+}
+
 export const workbenchRoutes: FastifyPluginAsync = async (app) => {
   // 工作台 12 宫格计数(一次拉全)
   app.get('/summary', { onRequest: [app.authenticate] }, async (req) => {
@@ -88,7 +99,7 @@ export const workbenchRoutes: FastifyPluginAsync = async (app) => {
     return { tasks }
   })
 
-  // 审批列表:待审/已处理的表单记录(跨码)
+  // 审批列表:待审/已处理的表单记录(跨码,附字段中文名)
   app.get<{ Querystring: { status?: string } }>('/approvals', { onRequest: [app.authenticate] }, async (req) => {
     const ids = myCodeIds(req.user.sub)
     if (!ids.length) return { records: [] }
@@ -96,13 +107,15 @@ export const workbenchRoutes: FastifyPluginAsync = async (app) => {
     const status = req.query.status === 'approved' || req.query.status === 'rejected' ? req.query.status : 'pending'
     const rows = db
       .prepare(
-        `SELECT r.id, r.codeId, r.data, r.status, r.createdAt, q.title AS codeTitle, q.shareCode
+        `SELECT r.id, r.codeId, r.data, r.status, r.createdAt, q.title AS codeTitle, q.shareCode, q.content AS codeContent
          FROM form_records r JOIN qr_codes q ON q.id = r.codeId
          WHERE r.codeId IN (${placeholders}) AND r.status = ?
          ORDER BY r.createdAt DESC LIMIT 200`,
       )
-      .all(...ids, status) as { id: string; codeId: string; data: string; status: string; createdAt: number; codeTitle: string | null; shareCode: string }[]
-    return { records: rows.map((r) => ({ ...r, data: JSON.parse(r.data) })) }
+      .all(...ids, status) as { id: string; codeId: string; data: string; status: string; createdAt: number; codeTitle: string | null; shareCode: string; codeContent: string | null }[]
+    return {
+      records: rows.map((r) => ({ ...r, data: JSON.parse(r.data), fields: fieldsOf(r.codeContent), codeContent: undefined })),
+    }
   })
 
   // 审批操作:通过/拒绝/重新打开待审
@@ -118,16 +131,38 @@ export const workbenchRoutes: FastifyPluginAsync = async (app) => {
     return { ok: true }
   })
 
-  // 我填写的记录:以当前用户身份提交/添加的表单记录
+  // 我填写的记录:以当前用户身份提交/添加的表单记录(附字段中文名)
   app.get('/filled-records', { onRequest: [app.authenticate] }, async (req) => {
     const rows = db
       .prepare(
-        `SELECT r.id, r.data, r.status, r.createdAt, q.title AS codeTitle, q.shareCode
+        `SELECT r.id, r.data, r.status, r.createdAt, q.title AS codeTitle, q.shareCode, q.content AS codeContent
          FROM form_records r JOIN qr_codes q ON q.id = r.codeId
          WHERE r.submitter = ?
          ORDER BY r.createdAt DESC LIMIT 200`,
       )
-      .all(req.user.sub) as { id: string; data: string; status: string; createdAt: number; codeTitle: string | null; shareCode: string }[]
-    return { records: rows.map((r) => ({ ...r, data: JSON.parse(r.data) })) }
+      .all(req.user.sub) as { id: string; data: string; status: string; createdAt: number; codeTitle: string | null; shareCode: string; codeContent: string | null }[]
+    return {
+      records: rows.map((r) => ({ ...r, data: JSON.parse(r.data), fields: fieldsOf(r.codeContent), codeContent: undefined })),
+    }
+  })
+
+  // 表单数据总览:每个表单码的记录数/最近提交(「工作台-表单数据」无 id 直入)
+  app.get('/records-overview', { onRequest: [app.authenticate] }, async (req) => {
+    const ids = myCodeIds(req.user.sub)
+    if (!ids.length) return { codes: [] }
+    const placeholders = ids.map(() => '?').join(',')
+    const rows = db
+      .prepare(
+        `SELECT q.id, q.title, q.shareCode, q.content,
+                (SELECT COUNT(*) FROM form_records r WHERE r.codeId = q.id) AS count,
+                (SELECT MAX(r.createdAt) FROM form_records r WHERE r.codeId = q.id) AS lastAt
+         FROM qr_codes q
+         WHERE q.id IN (${placeholders}) AND q.type = 'form'
+         ORDER BY lastAt IS NULL, lastAt DESC`,
+      )
+      .all(...ids) as { id: string; title: string | null; shareCode: string; content: string | null; count: number; lastAt: number | null }[]
+    return {
+      codes: rows.map((r) => ({ id: r.id, title: r.title || '表单', shareCode: r.shareCode, count: r.count, lastAt: r.lastAt, fields: fieldsOf(r.content) })),
+    }
   })
 }

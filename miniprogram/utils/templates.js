@@ -260,14 +260,18 @@ function removeMy(id) {
   return list
 }
 
-/** 按「官方/我的 + 分类 + 关键词」过滤 */
+/** 按「官方/我的 + 分类 + 关键词」过滤;cat 为空 = 不限分类(搜索页用) */
 function filterTemplates({ source = 'official', cat = '推荐', keyword = '', my = [] } = {}) {
   const kw = String(keyword || '').trim().toLowerCase()
   let list
   if (source === 'my') {
     list = my
+  } else if (cat === '推荐') {
+    list = TEMPLATES.filter((t) => t.recommend)
+  } else if (cat) {
+    list = TEMPLATES.filter((t) => t.cat === cat)
   } else {
-    list = TEMPLATES.filter((t) => (cat === '推荐' ? t.recommend : t.cat === cat))
+    list = TEMPLATES.slice()
   }
   if (kw) list = list.filter((t) => (t.name + (t.desc || '') + (t.cat || '')).toLowerCase().indexOf(kw) >= 0)
   return list

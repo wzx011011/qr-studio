@@ -235,6 +235,13 @@ export function initSchema() {
   if (!columnExists('qr_codes', 'taskFreq')) {
     db.exec(`ALTER TABLE qr_codes ADD COLUMN taskFreq TEXT`)
   }
+  // 消息提醒偏好(工作台「微信消息提醒」开关,1=开)
+  if (!columnExists('users', 'notifyScan')) {
+    db.exec(`ALTER TABLE users ADD COLUMN notifyScan INTEGER NOT NULL DEFAULT 1`)
+  }
+  if (!columnExists('users', 'notifyRecord')) {
+    db.exec(`ALTER TABLE users ADD COLUMN notifyRecord INTEGER NOT NULL DEFAULT 1`)
+  }
   db.exec(
     'CREATE UNIQUE INDEX IF NOT EXISTS idx_users_openid ON users(openid) WHERE openid IS NOT NULL',
   )

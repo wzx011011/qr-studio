@@ -260,6 +260,7 @@ async function main() {
   ok('批量导入 2 条(待审)', batch.status === 200 && batch.data.count === 2, batch)
   const appr1 = await req('GET', '/api/work/approvals?status=pending', { token })
   ok('待审列表含 2 条批量记录', appr1.status === 200 && appr1.data.records.filter((r) => r.data && r.data.name === '批量A').length === 1, appr1.data.records && appr1.data.records.length)
+  ok('审批记录带字段中文名', (appr1.data.records[0].fields || []).some((f) => f.label === '姓名'), appr1.data.records[0].fields)
   const ridA = appr1.data.records.find((r) => r.data && r.data.name === '批量A').id
   const ridB = appr1.data.records.find((r) => r.data && r.data.name === '批量B').id
   const apprOk = await req('PATCH', '/api/work/approvals/' + ridA, { token, body: { status: 'approved' } })
@@ -273,6 +274,31 @@ async function main() {
   // ===== 工作台:我填写的记录(submitter 归档) =====
   const filled = await req('GET', '/api/work/filled-records', { token })
   ok('我填写的记录含 2 条批量记录', filled.status === 200 && filled.data.records.length >= 2, filled.data.records && filled.data.records.length)
+  ok('填写记录带字段中文名', (filled.data.records[0].fields || []).some((f) => f.label === '姓名'), filled.data.records[0].fields)
+
+  // ===== 工作台:表单数据总览 =====
+  console.log('\n【表单数据总览】')
+  const overview = await req('GET', '/api/work/records-overview', { token })
+  const ovForm = (overview.data.codes || []).find((c) => c.id === formCode.id)
+  ok('总览含表单码且计数>=3', overview.status === 200 && !!ovForm && ovForm.count >= 3, ovForm && ovForm.count)
+  ok('总览带字段中文名', !!ovForm && (ovForm.fields || []).some((f) => f.label === '电话'), ovForm && ovForm.fields)
+
+  // ===== 提醒偏好:开关真实生效(关=扫码不入库,开=恢复) =====
+  console.log('\n【提醒偏好开关】')
+  const prefs0 = await req('GET', '/api/notifications/prefs', { token })
+  ok('偏好默认双开', prefs0.status === 200 && prefs0.data.scanNotify === true && prefs0.data.recordNotify === true, prefs0.data)
+  const off = await req('PATCH', '/api/notifications/prefs', { token, body: { scanNotify: false } })
+  ok('关闭扫码提醒', off.status === 200, off)
+  await req('POST', '/api/share/' + created.page.shareCode + '/scan')
+  const notesOff = await req('GET', '/api/notifications', { token })
+  ok('关闭后扫码不产生通知', !notesOff.data.notifications.some((n) => n.refId === created.page.id))
+  const on = await req('PATCH', '/api/notifications/prefs', { token, body: { scanNotify: true } })
+  ok('重新打开扫码提醒', on.status === 200, on)
+  await req('POST', '/api/share/' + created.page.shareCode + '/scan')
+  const notesOn = await req('GET', '/api/notifications', { token })
+  ok('打开后扫码恢复通知', notesOn.data.notifications.some((n) => n.refId === created.page.id && n.kind === 'scan'))
+  // 归零未读,保证下方 summary 断言不受影响
+  await req('POST', '/api/notifications/read-all', { token })
 
   // ===== 工作台:周期任务 + summary =====
   console.log('\n【周期任务 + 工作台汇总】')

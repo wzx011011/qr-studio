@@ -24,13 +24,22 @@ Page({
       .then((records) => {
         this.setData({
           loading: false,
-          items: records.map((r) => ({
-            id: r.id,
-            title: r.codeTitle || '表单',
-            status: r.status,
-            summary: Object.values(r.data || {}).filter(Boolean).join(' / ').slice(0, 40),
-            time: fmtTime(r.createdAt),
-          })),
+          items: records.map((r) => {
+            const fieldMap = {}
+            ;(r.fields || []).forEach((f) => (fieldMap[f.id] = f.label))
+            const summary = Object.entries(r.data || {})
+              .filter(([, v]) => v)
+              .map(([k, v]) => (fieldMap[k] || k) + ':' + String(v))
+              .join(' ')
+              .slice(0, 40)
+            return {
+              id: r.id,
+              title: r.codeTitle || '表单',
+              status: r.status,
+              summary,
+              time: fmtTime(r.createdAt),
+            }
+          }),
         })
       })
       .catch((e) => {

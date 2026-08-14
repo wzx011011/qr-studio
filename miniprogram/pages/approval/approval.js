@@ -7,9 +7,11 @@ function fmtTime(ts) {
   return d.getFullYear() + '-' + p(d.getMonth() + 1) + '-' + p(d.getDate()) + ' ' + p(d.getHours()) + ':' + p(d.getMinutes())
 }
 
-/** 记录 data(字段id→值)按表单字段定义渲染为 [{label, value}] */
-function toPairs(data) {
-  return Object.entries(data || {}).map(([k, v]) => ({ label: k, value: String(v == null ? '' : v) }))
+/** 记录 data(字段id→值)按表单字段定义渲染为 [{label, value}](无定义时回退键名) */
+function toPairs(data, fields) {
+  const fieldMap = {}
+  ;(fields || []).forEach((f) => (fieldMap[f.id] = f.label))
+  return Object.entries(data || {}).map(([k, v]) => ({ label: fieldMap[k] || k, value: String(v == null ? '' : v) }))
 }
 
 Page({
@@ -38,7 +40,7 @@ Page({
           items: records.map((r) => ({
             id: r.id,
             title: r.codeTitle || '表单',
-            pairs: toPairs(r.data),
+            pairs: toPairs(r.data, r.fields),
             status: r.status,
             time: fmtTime(r.createdAt),
           })),

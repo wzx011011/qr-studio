@@ -135,13 +135,22 @@ Page({
         .then((d) => {
           this.setData({
             filledLoaded: true,
-            filledItems: (d.records || []).map((r) => ({
-              id: r.id,
-              title: r.codeTitle || '表单',
-              status: r.status,
-              summary: Object.values(r.data || {}).filter(Boolean).join(' / ').slice(0, 30),
-              time: fmtTime((r.createdAt || 0) * 1000),
-            })),
+            filledItems: (d.records || []).map((r) => {
+              const fieldMap = {}
+              ;(r.fields || []).forEach((f) => (fieldMap[f.id] = f.label))
+              const summary = Object.entries(r.data || {})
+                .filter(([, v]) => v)
+                .map(([k, v]) => (fieldMap[k] || k) + ':' + String(v))
+                .join(' ')
+                .slice(0, 30)
+              return {
+                id: r.id,
+                title: r.codeTitle || '表单',
+                status: r.status,
+                summary,
+                time: fmtTime((r.createdAt || 0) * 1000),
+              }
+            }),
           })
         })
         .catch(() => {})

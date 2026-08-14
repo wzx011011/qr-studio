@@ -1,4 +1,5 @@
 const { request } = require('../../utils/request')
+const { listCodes } = require('../../api/codes')
 const { BASE_URL } = require('../../config/index')
 const store = require('../../utils/store')
 
@@ -28,6 +29,10 @@ function searchText(rec, fields) {
 Page({
   data: {
     loading: true,
+    // 无 id:表单数据总览(工作台直入)
+    mode: 'one',
+    forms: [],
+    logged: true,
     title: '',
     fields: [],
     records: [],
@@ -37,10 +42,59 @@ Page({
   },
 
   onLoad(q) {
-    this.codeId = q.id
+    this.codeId = q && q.id
+    if (this.codeId) {
+      this.setData({ mode: 'one' })
+      this.loadOne(this.codeId)
+    } else {
+      this.setData({ mode: 'all', loading: true })
+      this.loadOverview()
+    }
+  },
+
+  /** 总览:列出我的全部表单码 + 记录数 */
+  loadOverview() {
+    const workApi = require('../../api/work')
+    workApi
+      .recordsOverview()
+      .then((forms) => {
+        this.setData({
+          loading: false,
+          logged: true,
+          forms: forms.map((f) => ({
+            id: f.id,
+            title: f.title,
+            count: f.count,
+            fieldLabels: (f.fields || []).slice(0, 4).map((x) => x.label).join(' / '),
+            lastText: f.lastAt ? '最近提交 ' + fmt(f.lastAt) : '还没有提交',
+          })),
+        })
+      })
+      .catch((e) => {
+        // 未登录或失败:本地码列表兜底(仅提示)
+        this.setData({ loading: false, logged: false })
+        listCodes()
+          .then((codes) => {
+            const forms = codes.filter((c) => c.type === 'form')
+            this.setData({
+              forms: forms.map((c) => ({ id: c.id, title: c.title || '表单', count: 0, fieldLabels: '', lastText: '登录后查看记录' })),
+            })
+          })
+          .catch(() => {})
+      })
+  },
+
+  openForm(e) {
+    const f = this.data.forms[e.currentTarget.dataset.idx]
+    if (!f) return
+    wx.navigateTo({ url: '/pages/records/records?id=' + f.id })
+  },
+
+  loadOne(codeId) {
+    this.setData({ loading: true })
     Promise.all([
-      request({ url: '/api/codes/' + q.id }).then((d) => d.code),
-      request({ url: '/api/codes/' + q.id + '/records' }).then((d) => d.records || []),
+      request({ url: '/api/codes/' + codeId }).then((d) => d.code),
+      request({ url: '/api/codes/' + codeId + '/records' }).then((d) => d.records || []),
     ])
       .then(([code, records]) => {
         const fields = (code.content && code.content.fields) || []
