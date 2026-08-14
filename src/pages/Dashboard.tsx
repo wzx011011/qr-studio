@@ -1,4 +1,4 @@
-import { useEffect, useRef, useState } from 'react'
+import { useEffect, useMemo, useRef, useState } from 'react'
 import { useNavigate } from 'react-router'
 import QRCodeStyling from 'qr-code-styling'
 import { Copy, Trash2, Pencil, ExternalLink, BarChart3, ListChecks, QrCode as QrIcon } from 'lucide-react'
@@ -32,6 +32,7 @@ export default function Dashboard() {
   const navigate = useNavigate()
   const [codes, setCodes] = useState<QrRecord[]>([])
   const [loading, setLoading] = useState(true)
+  const [batchFilter, setBatchFilter] = useState<string | null>(null)
   const [statsId, setStatsId] = useState<string | null>(null)
   const [recordsId, setRecordsId] = useState<string | null>(null)
   const [recordsFields, setRecordsFields] = useState<FormField[]>([])
@@ -42,6 +43,29 @@ export default function Dashboard() {
       .catch((e) => toast.error(e instanceof ApiError ? e.message : '加载失败'))
       .finally(() => setLoading(false))
   }, [])
+
+  // 批次分组(批量生成的码带 batchId)
+  const batches = useMemo(() => {
+    const map = new Map<string, QrRecord[]>()
+    for (const c of codes) {
+      if (!c.batchId) continue
+      const arr = map.get(c.batchId) ?? []
+      arr.push(c)
+      map.set(c.batchId, arr)
+    }
+    return Array.from(map.entries())
+      .map(([batchId, items]) => ({
+        batchId,
+        count: items.length,
+        createdAt: items[0]?.createdAt ?? 0,
+      }))
+      .sort((a, b) => b.createdAt - a.createdAt)
+  }, [codes])
+
+  const filteredCodes = useMemo(
+    () => (batchFilter ? codes.filter((c) => c.batchId === batchFilter) : codes),
+    [codes, batchFilter],
+  )
 
   const onCopy = async (c: QrRecord) => {
     try {
@@ -93,8 +117,35 @@ export default function Dashboard() {
             </Button>
           </div>
         ) : (
+          <>
+          {batches.length > 0 && (
+            <Card>
+              <CardContent className="flex flex-wrap items-center gap-2 p-3">
+                <span className="text-xs text-muted-foreground">批次:</span>
+                <Button
+                  size="sm"
+                  variant={!batchFilter ? 'default' : 'outline'}
+                  className={!batchFilter ? 'bg-emerald-600 hover:bg-emerald-700' : ''}
+                  onClick={() => setBatchFilter(null)}
+                >
+                  全部({codes.length})
+                </Button>
+                {batches.map((b) => (
+                  <Button
+                    key={b.batchId}
+                    size="sm"
+                    variant={batchFilter === b.batchId ? 'default' : 'outline'}
+                    className={batchFilter === b.batchId ? 'bg-emerald-600 hover:bg-emerald-700' : ''}
+                    onClick={() => setBatchFilter(batchFilter === b.batchId ? null : b.batchId)}
+                  >
+                    {b.batchId.slice(0, 6)}({b.count})
+                  </Button>
+                ))}
+              </CardContent>
+            </Card>
+          )}
           <div className="grid gap-4 sm:grid-cols-2 lg:grid-cols-3">
-            {codes.map((c) => (
+            {filteredCodes.map((c) => (
               <Card key={c.id}>
                 <CardContent className="space-y-3 p-4">
                   <div className="flex gap-3">
@@ -145,6 +196,7 @@ export default function Dashboard() {
               </Card>
             ))}
           </div>
+          </>
         )}
       </main>
       <CodeStatsDialog codeId={statsId || ''} open={!!statsId} onOpenChange={(v) => !v && setStatsId(null)} />
