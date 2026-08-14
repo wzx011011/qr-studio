@@ -14,5 +14,11 @@ export const env = {
   UPLOAD_DIR: process.env.UPLOAD_DIR ?? path.resolve(process.cwd(), 'uploads'),
   // 上传单文件大小上限(字节),默认 200MB(支持音视频)
   UPLOAD_LIMIT: Number(process.env.UPLOAD_LIMIT ?? 200 * 1024 * 1024),
+  // 邮件通知 SMTP(留空则禁用通知功能)
+  SMTP_HOST: process.env.SMTP_HOST ?? '',
+  SMTP_PORT: Number(process.env.SMTP_PORT ?? 465),
+  SMTP_USER: process.env.SMTP_USER ?? '',
+  SMTP_PASS: process.env.SMTP_PASS ?? '',
+  SMTP_FROM: process.env.SMTP_FROM ?? '',
   isProd: process.env.NODE_ENV === 'production',
 }

@@ -2,6 +2,7 @@ import type { FastifyPluginAsync } from 'fastify'
 import { db } from '../db'
 import type { QrCode } from '../db/schema'
 import { generateId } from '../lib/share-code'
+import { sendNotifyMail, mailEnabled } from '../lib/mail'
 
 export const shareRoutes: FastifyPluginAsync = async (app) => {
   // 公开:获取码内容(扫码落地页数据)
@@ -77,6 +78,35 @@ export const shareRoutes: FastifyPluginAsync = async (app) => {
       JSON.stringify(data),
       (req.headers['user-agent'] as string) || null,
     )
+
+    // 通知钩子: 新提交给码属主发邮件(仅付费用户 + 有效邮箱 + SMTP已配置;失败不阻断提交)
+    if (mailEnabled()) {
+      try {
+        const owner = db
+          .prepare(
+            `SELECT u.email, u.plan, q.title FROM qr_codes q JOIN users u ON u.id = q.ownerUserId WHERE q.id = ?`,
+          )
+          .get(row.id) as { email: string; plan: string; title: string | null } | undefined
+        if (owner && owner.plan !== 'free' && owner.email && !owner.email.endsWith('@local')) {
+          const title = owner.title || '表单'
+          const summary = Object.entries(data)
+            .map(([k, v]) => `${escapeHtml(String(k))}: ${escapeHtml(String(v).slice(0, 60))}`)
+            .join('<br>')
+          sendNotifyMail(
+            owner.email,
+            `【码力】新表单提交 · ${title}`,
+            `<p>您的码「${escapeHtml(title)}」收到新提交:</p><p>${summary}</p>`,
+          ).catch(() => {})
+        }
+      } catch {
+        /* 通知失败不影响提交 */
+      }
+    }
+
     return { ok: true }
   })
+}
+
+function escapeHtml(s: string) {
+  return s.replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' })[c] ?? c)
 }
