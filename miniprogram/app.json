@@ -25,7 +25,6 @@
     "pages/subscriptions/subscriptions",
     "pages/filled/filled",
     "pages/batch-add/batch-add",
-    "pages/editor/editor",
     "pages/my-card/my-card"
   ],
   "window": {

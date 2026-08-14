@@ -2,8 +2,8 @@
 
   <!-- 用户信息卡 -->
   <view class="card me-card">
-    <view class="cell me-user" hover-class="cell-hover" bindtap="{{user? 'openCard':'goLogin'}}">
-      <view class="me-avatar">{{user ? (user.name || '微').slice(0,1) : '?'}}</view>
+    <view class="cell me-user" hover-class="cell-hover" bindtap="onUserCard">
+      <view class="me-avatar">{{avatarText}}</view>
       <view class="cell-main">
         <view class="cell-title me-name">{{user ? (user.name || '微信用户') : '点击登录'}}</view>
         <view class="cell-sub">{{user ? '查看我的名片' : '登录后同步云端数据'}}</view>

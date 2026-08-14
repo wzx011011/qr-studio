@@ -4,13 +4,24 @@ const store = require('../../utils/store')
 Page({
   data: {
     user: null,
+    avatarText: '?',
   },
 
   onShow() {
     if (typeof this.getTabBar === 'function' && this.getTabBar()) {
       this.getTabBar().setData({ selected: 3 })
     }
-    this.setData({ user: isLoggedIn() ? store.getUser() : null })
+    const user = isLoggedIn() ? store.getUser() : null
+    this.setData({
+      user,
+      avatarText: user && user.name ? user.name.slice(0, 1) : '?',
+    })
+  },
+
+  // 用户卡点击:已登录看名片,未登录去登录
+  onUserCard() {
+    if (this.data.user) wx.navigateTo({ url: '/pages/my-card/my-card' })
+    else wx.navigateTo({ url: '/pages/login/login' })
   },
 
   openCard() {

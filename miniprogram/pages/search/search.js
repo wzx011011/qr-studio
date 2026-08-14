@@ -53,12 +53,13 @@ Page({
         .catch(() => this.setData({ codeResults: [] }))
     }
 
-    // 扫码历史
+    // 扫码历史(标题/文本预览在 js 侧算好,wxml 不支持函数调用)
     const lower = kw.toLowerCase()
     this.setData({
       historyResults: history
         .load()
-        .filter((x) => ((x.title || '') + (x.text || '')).toLowerCase().indexOf(lower) >= 0),
+        .filter((x) => ((x.title || '') + (x.text || '')).toLowerCase().indexOf(lower) >= 0)
+        .map((x) => ({ ...x, textPreview: (x.text || '').slice(0, 20) })),
     })
   },
 

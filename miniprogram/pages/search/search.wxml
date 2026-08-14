@@ -51,7 +51,7 @@
       <view class="cell" hover-class="cell-hover" wx:for="{{historyResults}}" wx:key="ts" data-idx="{{index}}" bindtap="copyHistory">
         <view class="ic c-gray">{{item.shareCode ? '🏷️' : '📄'}}</view>
         <view class="cell-main">
-          <view class="cell-title">{{item.title || (item.text || '').slice(0, 20) || '扫码记录'}}</view>
+          <view class="cell-title">{{item.title || item.textPreview || '扫码记录'}}</view>
           <view class="cell-sub">{{item.typeLabel}}</view>
         </view>
         <view class="cell-value">复制</view>

@@ -104,17 +104,40 @@ function navBack() {
   ).then(() => delay(600))
 }
 
-/** reLaunch 带重试 + 宽超时:首次导航含冷编译(可能 >20s),且偶发 Uncaught 重试即好 */
+/** reLaunch 带重试 + 宽超时:偶发 getPageMetaByWebviewId null / Uncaught,重试即好;
+ *  tab 页兜底用 switchTab(同为目标是 tabBar 页时) */
 async function reLaunch(url) {
-  for (let i = 0; i < 2; i++) {
+  let lastErr = null
+  for (let i = 0; i < 4; i++) {
     try {
       await withTimeout(mp.reLaunch(url), 60000, 'reLaunch ' + url)
       return
     } catch (e) {
-      if (i === 1) throw e
-      await delay(1500)
+      lastErr = e
+      await delay(2500)
+      if (i === 1) {
+        // 第二次失败后尝试 switchTab 兜底(tab 页有效)
+        try {
+          await withTimeout(mp.switchTab(url), 30000, 'switchTab ' + url)
+          return
+        } catch (_) {}
+      }
     }
   }
+  throw lastErr
+}
+
+/** 冷启动预热:等待应用完成首载(页面栈非空),避免过早 reLaunch 触发 devtools 内部错误 */
+async function warmup() {
+  for (let i = 0; i < 60; i++) {
+    const n = await mp.evaluate(() => getCurrentPages().length).catch(() => 0)
+    if (n > 0) {
+      await delay(1200)
+      return
+    }
+    await delay(1000)
+  }
+  throw new Error('预热超时:应用未完成首载')
 }
 
 /** 调用当前页面方法 */
@@ -168,6 +191,8 @@ async function main() {
   console.log('▶ 启动开发者工具自动化...')
   mp = await launch()
   console.log('▶ 已连接\n')
+  await warmup()
+  console.log('▶ 应用预热完成\n')
   mp.on('console', (msg) => {
     if (msg.type === 'error') console.log('[mp-console][error]', JSON.stringify(msg.args).slice(0, 200))
   })
@@ -234,8 +259,11 @@ async function main() {
   await step('T7 存为活码', async () => {
     console.log('【T7 存为活码】')
     if (!token) return console.log('  (跳过:未登录)')
-    await reLaunch('/pages/index/index')
-    await waitRoute('pages/index/index')
+    // 登录页自身会 switchTab 回首页,与本步导航竞态 —— 先等首页稳定再切生码 tab
+    await waitRoute('pages/home/home', 15000)
+    await delay(1500)
+    await T(mp.switchTab('/pages/index/index'), 'switchTab 生码页')
+    await waitRoute('pages/index/index', 20000)
     await callPage('switchTypeTab', { currentTarget: { dataset: { tab: 'url' } } })
     await setPageData({ 'content.url': 'e2e.example.com/ui-test' })
     await callPage('saveToCloud')
