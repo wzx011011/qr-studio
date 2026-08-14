@@ -1,26 +1,26 @@
 <view class="page">
 
-  <!-- 模板库 -->
-  <view class="tpl-title">快速开始</view>
-  <scroll-view scroll-x="true" class="tpl-scroll" enhanced show-scrollbar="{{false}}">
-    <view class="tpl-card {{activeTpl===item.id?'active':''}}" hover-class="tpl-hover"
-      wx:for="{{templates}}" wx:key="id" data-id="{{item.id}}" bindtap="applyTemplate">
-      <view class="tpl-icon">{{item.icon}}</view>
-      <view class="tpl-name">{{item.name}}</view>
-      <view class="tpl-desc">{{item.desc}}</view>
+  <!-- 预览主区(顶部大图;canvas 常驻,无码时占位层覆盖) -->
+  <view class="qr-hero">
+    <canvas type="2d" id="qrCanvas" class="qr-hero-canvas"></canvas>
+    <view wx:if="{{!hasCode}}" class="qr-placeholder">
+      <view class="qr-placeholder-icon">⬜</view>
+      <view class="qr-placeholder-text">选择下方类型并填写内容</view>
+      <view class="qr-placeholder-text">二维码将在这里生成</view>
     </view>
-  </scroll-view>
+  </view>
 
-  <!-- 类型 -->
-  <scroll-view scroll-x="true" class="type-scroll" enhanced show-scrollbar="{{false}}">
-    <view wx:for="{{types}}" wx:key="key"
-      class="chip {{type===item.key?'active':''}}" hover-class="btn-hover"
-      data-key="{{item.key}}" bindtap="selectType">{{item.label}}</view>
-  </scroll-view>
-
-  <!-- 二维码预览(生成即见) -->
-  <view class="card preview-card" hidden="{{!hasCode}}">
-    <canvas type="2d" id="qrCanvas" class="qr-canvas"></canvas>
+  <!-- 类型九宫格 + 模板入口 -->
+  <view class="grid-card">
+    <view class="grid-item {{type===item.key?'active':''}}" hover-class="grid-hover"
+      wx:for="{{types}}" wx:key="key" data-key="{{item.key}}" bindtap="selectType">
+      <view class="grid-icon">{{item.icon}}</view>
+      <view class="grid-label">{{item.label}}</view>
+    </view>
+    <view class="grid-item" hover-class="grid-hover" bindtap="openTemplates">
+      <view class="grid-icon">✨</view>
+      <view class="grid-label">模板</view>
+    </view>
   </view>
 
   <!-- 内容表单 -->
@@ -107,5 +107,24 @@
   <view class="fixed-bar">
     <button class="btn-sub" hover-class="btn-hover" bindtap="saveImage" disabled="{{!hasCode}}">保存到相册</button>
     <button class="btn-main" hover-class="btn-hover" bindtap="saveToCloud">{{type==='file'||type==='page'?'上传并存为活码':'存为活码'}}</button>
+  </view>
+
+  <!-- 模板底部弹层(原生半屏交互) -->
+  <view class="mask {{tplSheet?'show':''}}" bindtap="closeTemplates" catchtouchmove="noop"></view>
+  <view class="sheet {{tplSheet?'show':''}}" catchtouchmove="noop">
+    <view class="sheet-bar"></view>
+    <view class="sheet-title">从模板开始</view>
+    <scroll-view scroll-y class="sheet-list">
+      <view class="cell sheet-cell" hover-class="cell-hover"
+        wx:for="{{templates}}" wx:key="id" data-id="{{item.id}}" bindtap="applyTemplateFromSheet">
+        <view class="sheet-icon">{{item.icon}}</view>
+        <view class="cell-main">
+          <view class="cell-title">{{item.name}}</view>
+          <view class="cell-sub">{{item.desc}}</view>
+        </view>
+        <view class="cell-arrow">›</view>
+      </view>
+      <view class="safe-bottom"></view>
+    </scroll-view>
   </view>
 </view>

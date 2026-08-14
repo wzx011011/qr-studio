@@ -8,15 +8,15 @@ const { shareUrl } = require('../../config/index')
 const { TEMPLATES } = require('../../utils/templates')
 
 const TYPES = [
-  { key: 'text', label: '文本' },
-  { key: 'url', label: '网址' },
-  { key: 'wifi', label: 'WiFi' },
-  { key: 'vcard', label: '名片' },
-  { key: 'phone', label: '电话' },
-  { key: 'sms', label: '短信' },
-  { key: 'email', label: '邮箱' },
-  { key: 'file', label: '文件' },
-  { key: 'page', label: '图文' },
+  { key: 'text', label: '文本', icon: '📝' },
+  { key: 'url', label: '网址', icon: '🔗' },
+  { key: 'wifi', label: 'WiFi', icon: '📶' },
+  { key: 'vcard', label: '名片', icon: '👤' },
+  { key: 'phone', label: '电话', icon: '☎️' },
+  { key: 'sms', label: '短信', icon: '💬' },
+  { key: 'email', label: '邮箱', icon: '✉️' },
+  { key: 'file', label: '文件', icon: '📄' },
+  { key: 'page', label: '图文', icon: '📰' },
 ]
 
 function defaultContent() {
@@ -51,6 +51,22 @@ Page({
     fileMeta: null,
     pageTitle: '',
     pageBlocks: [],
+    tplSheet: false,
+  },
+
+  openTemplates() {
+    this.setData({ tplSheet: true })
+  },
+
+  closeTemplates() {
+    this.setData({ tplSheet: false })
+  },
+
+  noop() {},
+
+  applyTemplateFromSheet(e) {
+    this.setData({ tplSheet: false })
+    this.applyTemplate(e)
   },
 
   applyTemplate(e) {

@@ -1,74 +1,101 @@
-.tpl-title {
-  font-size: 30rpx;
-  font-weight: 600;
-  padding: 8rpx 8rpx 20rpx;
+/* 预览主区 */
+.qr-hero {
+  position: relative;
+  background: #fff;
+  border-radius: 28rpx;
+  min-height: 520rpx;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  margin-bottom: 24rpx;
+  padding: 40rpx;
+  box-sizing: border-box;
 }
 
-.tpl-scroll {
-  white-space: nowrap;
-  margin: 0 -24rpx;
-  padding: 0 24rpx;
+.qr-hero-canvas {
+  width: 440rpx;
+  height: 440rpx;
 }
 
-.tpl-card {
-  display: inline-flex;
+.qr-placeholder {
+  position: absolute;
+  inset: 0;
+  display: flex;
   flex-direction: column;
-  width: 200rpx;
-  padding: 24rpx;
-  margin-right: 20rpx;
+  align-items: center;
+  justify-content: center;
+  background: #fff;
+  color: #b8bdc7;
+}
+
+.qr-placeholder-icon {
+  font-size: 96rpx;
+}
+
+.qr-placeholder-text {
+  font-size: 26rpx;
+  margin-top: 20rpx;
+  line-height: 1.7;
+}
+
+/* 类型九宫格 */
+.grid-card {
+  display: flex;
+  flex-wrap: wrap;
   background: #fff;
   border-radius: 24rpx;
-  border: 3rpx solid transparent;
-  box-sizing: border-box;
-  vertical-align: top;
+  padding: 28rpx 12rpx 12rpx;
+  margin-bottom: 24rpx;
 }
 
-.tpl-card.active {
-  border-color: #4c6ef5;
-  background: #f5f7ff;
+.grid-item {
+  width: 20%;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  margin-bottom: 24rpx;
+  border-radius: 16rpx;
+  padding: 8rpx 0;
 }
 
-.tpl-hover {
-  opacity: 0.85;
+.grid-item.active .grid-icon {
+  background: rgba(76, 110, 245, 0.12);
 }
 
-.tpl-icon {
-  font-size: 52rpx;
-  line-height: 1.2;
-}
-
-.tpl-name {
-  font-size: 28rpx;
+.grid-item.active .grid-label {
+  color: #4c6ef5;
   font-weight: 600;
-  margin-top: 12rpx;
-  white-space: nowrap;
 }
 
-.tpl-desc {
-  font-size: 20rpx;
-  color: #8a8f99;
-  margin-top: 4rpx;
-  white-space: nowrap;
+.grid-hover {
+  opacity: 0.7;
 }
 
-.type-scroll {
-  white-space: nowrap;
-  margin: 4rpx -24rpx 24rpx;
-  padding: 0 24rpx;
+.grid-icon {
+  width: 88rpx;
+  height: 88rpx;
+  border-radius: 24rpx;
+  background: #f6f7f9;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  font-size: 44rpx;
 }
 
-.type-scroll .chip {
-  margin-right: 16rpx;
-  display: inline-block;
+.grid-label {
+  font-size: 22rpx;
+  color: #5c6370;
+  margin-top: 10rpx;
+}
+
+/* 表单 */
+.form-card {
+  padding-bottom: 16rpx;
 }
 
 .chip-sm {
   padding: 8rpx 26rpx;
   font-size: 24rpx;
-}
-
-.form-card {
-  padding-bottom: 16rpx;
 }
 
 .file-pick {
@@ -82,4 +109,81 @@
 .file-pick-icon {
   font-size: 48rpx;
   margin-right: 24rpx;
+}
+
+/* 模板底部弹层 */
+.mask {
+  position: fixed;
+  inset: 0;
+  background: rgba(0, 0, 0, 0.5);
+  opacity: 0;
+  visibility: hidden;
+  transition: all 0.25s;
+  z-index: 90;
+}
+
+.mask.show {
+  opacity: 1;
+  visibility: visible;
+}
+
+.sheet {
+  position: fixed;
+  left: 0;
+  right: 0;
+  bottom: 0;
+  background: #fff;
+  border-radius: 32rpx 32rpx 0 0;
+  transform: translateY(100%);
+  transition: transform 0.25s ease-out;
+  z-index: 91;
+  padding-bottom: env(safe-area-inset-bottom);
+}
+
+.sheet.show {
+  transform: translateY(0);
+}
+
+.sheet-bar {
+  width: 72rpx;
+  height: 8rpx;
+  border-radius: 4rpx;
+  background: #e2e4ea;
+  margin: 20rpx auto 0;
+}
+
+.sheet-title {
+  font-size: 32rpx;
+  font-weight: 600;
+  padding: 24rpx 32rpx 8rpx;
+}
+
+.sheet-list {
+  max-height: 56vh;
+  padding: 0 32rpx;
+}
+
+.sheet-cell {
+  padding: 24rpx 0;
+}
+
+.sheet-icon {
+  width: 76rpx;
+  height: 76rpx;
+  border-radius: 20rpx;
+  background: #f6f7f9;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  font-size: 38rpx;
+  margin-right: 24rpx;
+  flex-shrink: 0;
+}
+
+.safe-bottom {
+  height: 32rpx;
+}
+
+.cell-hover {
+  background: #f7f8fa;
 }
