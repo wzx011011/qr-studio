@@ -1,11 +1,12 @@
-import { useEffect, useState } from 'react'
-import { Download } from 'lucide-react'
+import { useEffect, useMemo, useState } from 'react'
+import { Download, Search } from 'lucide-react'
 import { toast } from 'sonner'
 import { getRecords, exportRecordsCsv, type FormRecord } from '@/api/codes'
 import type { FormField } from '@/types/qr'
 import { ApiError } from '@/lib/http'
 import { Dialog, DialogContent, DialogHeader, DialogTitle } from '@/components/ui/dialog'
 import { Button } from '@/components/ui/button'
+import { Input } from '@/components/ui/input'
 import { Spinner } from '@/components/ui/spinner'
 
 export default function RecordsDialog({
@@ -22,16 +23,40 @@ export default function RecordsDialog({
   const [records, setRecords] = useState<FormRecord[]>([])
   const [loading, setLoading] = useState(false)
   const [err, setErr] = useState('')
+  const [query, setQuery] = useState('')
 
   useEffect(() => {
     if (!open || !codeId) return
     setLoading(true)
     setErr('')
+    setQuery('')
     getRecords(codeId)
       .then(({ records }) => setRecords(records))
       .catch((e) => setErr(e instanceof ApiError ? e.message : '加载失败'))
       .finally(() => setLoading(false))
   }, [open, codeId])
+
+  const labelOf = (id: string) => fields.find((f) => f.id === id)?.label ?? id
+
+  // 搜索过滤:匹配任意字段值(不区分大小写)
+  const filtered = useMemo(() => {
+    const q = query.trim().toLowerCase()
+    if (!q) return records
+    return records.filter((r) =>
+      Object.values(r.data).some((v) => String(v).toLowerCase().includes(q)),
+    )
+  }, [records, query])
+
+  // 统计:总数 + 今日 + 近7天趋势
+  const stats = useMemo(() => {
+    const now = new Date()
+    const todayStart = new Date(now.getFullYear(), now.getMonth(), now.getDate())
+    const todayTs = Math.floor(todayStart.getTime() / 1000)
+    const weekTs = todayTs - 6 * 86400
+    const today = records.filter((r) => r.createdAt >= todayTs).length
+    const week = records.filter((r) => r.createdAt >= weekTs).length
+    return { total: records.length, today, week }
+  }, [records])
 
   const onExport = async () => {
     try {
@@ -48,19 +73,24 @@ export default function RecordsDialog({
     }
   }
 
-  const labelOf = (id: string) => fields.find((f) => f.id === id)?.label ?? id
+  const renderValue = (v: unknown) => {
+    const s = String(v)
+    if (s.startsWith('data:image')) return '[签名]'
+    return s.slice(0, 200) + (s.length > 200 ? '…' : '')
+  }
 
   return (
     <Dialog open={open} onOpenChange={onOpenChange}>
-      <DialogContent className="max-h-[85vh] max-w-2xl overflow-hidden">
+      <DialogContent className="max-h-[88vh] max-w-2xl overflow-hidden">
         <DialogHeader className="flex-row items-center justify-between space-y-0">
-          <DialogTitle>提交记录({records.length})</DialogTitle>
+          <DialogTitle>提交记录({stats.total})</DialogTitle>
           {records.length > 0 && (
             <Button size="sm" variant="outline" onClick={onExport}>
               <Download className="mr-1 h-3.5 w-3.5" /> 导出 CSV
             </Button>
           )}
         </DialogHeader>
+
         {err ? (
           <p className="text-sm text-destructive">{err}</p>
         ) : loading ? (
@@ -70,27 +100,48 @@ export default function RecordsDialog({
         ) : records.length === 0 ? (
           <p className="py-10 text-center text-sm text-muted-foreground">暂无提交记录</p>
         ) : (
-          <div className="max-h-[60vh] space-y-2 overflow-auto">
-            {records.map((r) => (
-              <div key={r.id} className="rounded-lg border p-3 text-sm">
-                <p className="mb-1.5 text-xs text-muted-foreground">
-                  {new Date(r.createdAt * 1000).toLocaleString()}
-                </p>
-                <dl className="space-y-0.5">
-                  {Object.entries(r.data).map(([k, v]) => (
-                    <div key={k} className="flex gap-2">
-                      <dt className="shrink-0 text-muted-foreground">{labelOf(k)}:</dt>
-                      <dd className="min-w-0 break-all">
-                        {String(v).startsWith('data:image')
-                          ? '[签名]'
-                          : String(v).slice(0, 200) + (String(v).length > 200 ? '…' : '')}
-                      </dd>
-                    </div>
-                  ))}
-                </dl>
+          <>
+            {/* 统计 + 搜索 */}
+            <div className="flex flex-wrap items-center gap-3">
+              <div className="flex flex-wrap gap-x-4 gap-y-1 text-xs">
+                <span className="text-muted-foreground">共 <b className="text-foreground">{stats.total}</b> 条</span>
+                <span className="text-muted-foreground">今日 <b className="text-emerald-600">{stats.today}</b></span>
+                <span className="text-muted-foreground">近7天 <b className="text-foreground">{stats.week}</b></span>
+                {query && <span className="text-muted-foreground">筛选 <b className="text-foreground">{filtered.length}</b></span>}
               </div>
-            ))}
-          </div>
+              <div className="relative ml-auto">
+                <Search className="absolute left-2 top-1/2 h-3.5 w-3.5 -translate-y-1/2 text-muted-foreground" />
+                <Input
+                  value={query}
+                  onChange={(e) => setQuery(e.target.value)}
+                  placeholder="搜索内容..."
+                  className="h-8 w-48 pl-7 text-sm"
+                />
+              </div>
+            </div>
+
+            {/* 记录列表 */}
+            <div className="max-h-[58vh] space-y-2 overflow-auto">
+              {filtered.map((r) => (
+                <div key={r.id} className="rounded-lg border p-3 text-sm">
+                  <p className="mb-1.5 text-xs text-muted-foreground">
+                    {new Date(r.createdAt * 1000).toLocaleString()}
+                  </p>
+                  <dl className="space-y-0.5">
+                    {Object.entries(r.data).map(([k, v]) => (
+                      <div key={k} className="flex gap-2">
+                        <dt className="shrink-0 text-muted-foreground">{labelOf(k)}:</dt>
+                        <dd className="min-w-0 break-all">{renderValue(v)}</dd>
+                      </div>
+                    ))}
+                  </dl>
+                </div>
+              ))}
+              {filtered.length === 0 && (
+                <p className="py-6 text-center text-sm text-muted-foreground">无匹配「{query}」的记录</p>
+              )}
+            </div>
+          </>
         )}
       </DialogContent>
     </Dialog>
