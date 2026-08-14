@@ -1,5 +1,5 @@
 import { Link } from 'react-router'
-import { QrCode, LayoutDashboard, LogOut } from 'lucide-react'
+import { QrCode, LayoutDashboard, LogOut, Settings } from 'lucide-react'
 import { useAuth } from '@/context/AuthContext'
 import { Button } from '@/components/ui/button'
 import { Avatar, AvatarFallback } from '@/components/ui/avatar'
@@ -50,6 +50,11 @@ export default function Header() {
                 <DropdownMenuContent align="end">
                   <DropdownMenuLabel>{user.email}</DropdownMenuLabel>
                   <DropdownMenuSeparator />
+                  <DropdownMenuItem asChild>
+                    <Link to="/settings">
+                      <Settings className="mr-2 h-4 w-4" /> 设置
+                    </Link>
+                  </DropdownMenuItem>
                   <DropdownMenuItem onClick={logout}>
                     <LogOut className="mr-2 h-4 w-4" /> 退出登录
                   </DropdownMenuItem>

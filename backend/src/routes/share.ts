@@ -3,6 +3,7 @@ import { db } from '../db'
 import type { QrCode } from '../db/schema'
 import { generateId } from '../lib/share-code'
 import { sendNotifyMail, mailEnabled } from '../lib/mail'
+import { aiEnabled, aiChat, rateLimit } from '../lib/ai'
 import { bumpScanNotification, pushNotification } from './notifications'
 
 export const shareRoutes: FastifyPluginAsync = async (app) => {
@@ -37,6 +38,7 @@ export const shareRoutes: FastifyPluginAsync = async (app) => {
       scanLimit: row.scanLimit,
       expired,
       limitReached,
+      aiReady: aiEnabled(),
     }
     if (expired || limitReached || locked) return { code: base }
     return {
@@ -153,11 +155,40 @@ export const shareRoutes: FastifyPluginAsync = async (app) => {
       if (f.required && !data[f.id]) return reply.code(400).send({ error: `「${f.label}」为必填项` })
     }
 
-    db.prepare('INSERT INTO form_records (id, codeId, data, ua) VALUES (?, ?, ?, ?)').run(
+    // 填写规则校验(时段/防重复/每日上限)
+    const settings = row.content
+      ? ((JSON.parse(row.content).settings ?? {}) as {
+          maxPerDay?: number; oncePerUser?: boolean; startAt?: number; endAt?: number
+        })
+      : {}
+    const now = Math.floor(Date.now() / 1000)
+    if (settings.startAt && now < settings.startAt) return reply.code(429).send({ error: '尚未开始填写' })
+    if (settings.endAt && now > settings.endAt) return reply.code(429).send({ error: '填写时间已截止' })
+    const clientIp = req.ip || null
+    if (settings.oncePerUser && clientIp) {
+      const dup = db
+        .prepare('SELECT 1 AS ok FROM form_records WHERE codeId = ? AND ip = ? LIMIT 1')
+        .get(row.id, clientIp)
+      if (dup) return reply.code(429).send({ error: '您已提交过，请勿重复提交' })
+    }
+    if (settings.maxPerDay) {
+      const dayStart = Math.floor(new Date(new Date().toLocaleDateString()).getTime() / 1000)
+      const { c } = db
+        .prepare('SELECT COUNT(*) AS c FROM form_records WHERE codeId = ? AND createdAt >= ?')
+        .get(row.id, dayStart) as { c: number }
+      if (c >= settings.maxPerDay) return reply.code(429).send({ error: `今日名额已满(限 ${settings.maxPerDay} 次/天)` })
+    }
+
+    // 凭证序号 = 该码累计提交数 + 1
+    const serial =
+      (db.prepare('SELECT COUNT(*) AS c FROM form_records WHERE codeId = ?').get(row.id) as { c: number }).c + 1
+    db.prepare('INSERT INTO form_records (id, codeId, data, ua, ip, serial) VALUES (?, ?, ?, ?, ?, ?)').run(
       generateId(),
       row.id,
       JSON.stringify(data),
       (req.headers['user-agent'] as string) || null,
+      clientIp,
+      serial,
     )
 
     // 应用内通知:新提交推给码属主(工作台「通知列表」)
@@ -220,7 +251,110 @@ export const shareRoutes: FastifyPluginAsync = async (app) => {
       }).catch(() => {})
     }
 
-    return { ok: true }
+    return { ok: true, serial }
+  })
+
+  // 公开:落地页「最近记录」(动态档案; 仅 settings.publicRecords 开启时, 且只回已通过记录)
+  app.get<{ Params: { code: string } }>('/:code/records', async (req, reply) => {
+    const row = db
+      .prepare('SELECT id, type, content FROM qr_codes WHERE shareCode = ?')
+      .get(req.params.code) as unknown as { id: string; type: string; content: string | null } | undefined
+    if (!row || row.type !== 'form') return reply.code(404).send({ error: '码不存在' })
+
+    const settings = row.content
+      ? ((JSON.parse(row.content).settings ?? {}) as { publicRecords?: 'off' | 'summary' | 'detail' })
+      : {}
+    if (!settings.publicRecords || settings.publicRecords === 'off') {
+      return reply.code(403).send({ error: '未开放记录展示' })
+    }
+    const detail = settings.publicRecords === 'detail'
+    const fields = row.content
+      ? ((JSON.parse(row.content).fields ?? []) as { id: string; label: string }[])
+      : []
+    const rows = db
+      .prepare(
+        `SELECT serial, data, createdAt FROM form_records
+         WHERE codeId = ? AND status = 'approved' ORDER BY createdAt DESC LIMIT 5`,
+      )
+      .all(row.id) as { serial: number | null; data: string; createdAt: number }[]
+    return {
+      records: rows.map((r) => {
+        const d = JSON.parse(r.data) as Record<string, unknown>
+        const summary = detail
+          ? fields.slice(0, 3).map((f) => `${f.label}: ${String(d[f.id] ?? '').slice(0, 30)}`).join(' · ')
+          : ''
+        return { serial: r.serial, createdAt: r.createdAt, summary }
+      }),
+    }
+  })
+
+  // 公开: AI 解读码内容(问答) — 需配置 AI_API_KEY; 每 IP 6次/分钟
+  app.post<{ Params: { code: string } }>('/:code/ask', async (req, reply) => {
+    if (!aiEnabled()) return reply.code(404).send({ error: 'AI 功能未开启' })
+    if (!rateLimit(`ask:${req.ip}`)) return reply.code(429).send({ error: '提问太频繁,请稍后再试' })
+    const { question } = (req.body ?? {}) as { question?: string }
+    if (!question || !question.trim()) return reply.code(400).send({ error: '请输入问题' })
+
+    const row = db
+      .prepare('SELECT title, type, content FROM qr_codes WHERE shareCode = ?')
+      .get(req.params.code) as { title: string | null; type: string; content: string | null } | undefined
+    if (!row) return reply.code(404).send({ error: '码不存在' })
+
+    try {
+      const answer = await aiChat(
+        [
+          {
+            role: 'system',
+            content:
+              '你是二维码落地页的智能助手。根据页面内容简洁回答用户问题, 中文, 不超过200字。内容无法回答时如实说明。',
+          },
+          { role: 'user', content: `页面标题: ${row.title ?? '(无)'}\n页面内容(JSON):\n${row.content?.slice(0, 4000) ?? '(空)'}\n\n用户问题: ${question.trim()}` },
+        ],
+        300,
+      )
+      return { answer }
+    } catch (e) {
+      return reply.code(502).send({ error: 'AI 服务暂不可用,请稍后再试' })
+    }
+  })
+
+  // 公开: AI 帮填表单 — 传入字段定义, AI 生成建议值; 每 IP 6次/分钟
+  app.post<{ Params: { code: string } }>('/:code/aifill', async (req, reply) => {
+    if (!aiEnabled()) return reply.code(404).send({ error: 'AI 功能未开启' })
+    if (!rateLimit(`fill:${req.ip}`)) return reply.code(429).send({ error: '操作太频繁,请稍后再试' })
+    const { hint } = (req.body ?? {}) as { hint?: string }
+    const row = db
+      .prepare('SELECT title, content FROM qr_codes WHERE shareCode = ?')
+      .get(req.params.code) as { title: string | null; content: string | null } | undefined
+    if (!row) return reply.code(404).send({ error: '码不存在' })
+    const fields = row.content
+      ? ((JSON.parse(row.content).fields ?? []) as { id: string; label: string; type: string; options?: string[] }[])
+      : []
+    if (fields.length === 0) return reply.code(400).send({ error: '无表单字段' })
+
+    try {
+      const schema = fields
+        .map((f) => ({ id: f.id, label: f.label, type: f.type, options: f.options }))
+      const raw = await aiChat(
+        [
+          {
+            role: 'system',
+            content:
+              '为表单字段生成合理的示例填写值。只输出 JSON 对象(键=字段id, 值=字符串), 不要输出其他文字。单选字段必须从 options 中选一个。数字字段输出纯数字。日期字段输出 YYYY-MM-DD。',
+          },
+          {
+            role: 'user',
+            content: `表单: ${row.title ?? ''}\n字段: ${JSON.stringify(schema)}\n用户补充说明: ${hint?.slice(0, 200) || '无'}\n请生成填写值 JSON。`,
+          },
+        ],
+        400,
+      )
+      const jsonText = raw.replace(/```json|```/g, '').trim()
+      const values = JSON.parse(jsonText) as Record<string, string>
+      return { values }
+    } catch {
+      return reply.code(502).send({ error: 'AI 生成失败,请手动填写' })
+    }
   })
 }
 

@@ -17,6 +17,7 @@ export interface ShareData {
   scanLimit: number | null
   expired: boolean
   limitReached: boolean
+  aiReady?: boolean
 }
 
 export async function getShare(code: string) {
@@ -36,5 +37,31 @@ export async function recordScan(code: string) {
 }
 
 export async function submitForm(code: string, data: Record<string, unknown>) {
-  return http<{ ok: boolean }>(`/api/share/${code}/submit`, { method: 'POST', body: JSON.stringify(data) })
+  return http<{ ok: boolean; serial?: number }>(`/api/share/${code}/submit`, { method: 'POST', body: JSON.stringify(data) })
+}
+
+/** 落地页「最近记录」(动态档案, 仅 owner 开放时可用) */
+export interface PublicRecord {
+  serial: number | null
+  createdAt: number
+  summary: string
+}
+export async function getPublicRecords(code: string) {
+  return http<{ records: PublicRecord[] }>(`/api/share/${code}/records`)
+}
+
+/** AI 解读: 就码内容提问 */
+export async function askAi(code: string, question: string) {
+  return http<{ answer: string }>(`/api/share/${code}/ask`, {
+    method: 'POST',
+    body: JSON.stringify({ question }),
+  })
+}
+
+/** AI 帮填表单 */
+export async function aiFill(code: string, hint?: string) {
+  return http<{ values: Record<string, string> }>(`/api/share/${code}/aifill`, {
+    method: 'POST',
+    body: JSON.stringify({ hint }),
+  })
 }

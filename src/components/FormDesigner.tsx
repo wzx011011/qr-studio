@@ -14,6 +14,8 @@ const FIELD_TYPES: { value: FormFieldType; label: string }[] = [
   { value: 'checkbox', label: '多选' },
   { value: 'select', label: '下拉' },
   { value: 'date', label: '日期' },
+  { value: 'location', label: '定位' },
+  { value: 'image', label: '拍照' },
   { value: 'signature', label: '手写签名' },
 ]
 
@@ -27,7 +29,17 @@ export default function FormDesigner({
   onChange: (d: FormDefinition) => void
 }) {
   const fields = value.fields ?? []
-  const update = (next: FormField[]) => onChange({ fields: next })
+  const update = (next: FormField[]) => onChange({ fields: next, settings: value.settings })
+
+  const setSettings = (p: Partial<NonNullable<FormDefinition['settings']>>) =>
+    onChange({ fields: value.fields, settings: { ...value.settings, ...p } })
+  const settingsField = (key: 'startAt' | 'endAt'): string => {
+    const v = value.settings?.[key]
+    if (!v) return ''
+    const d = new Date(v * 1000)
+    const pad = (n: number) => String(n).padStart(2, '0')
+    return `${d.getFullYear()}-${pad(d.getMonth() + 1)}-${pad(d.getDate())}T${pad(d.getHours())}:${pad(d.getMinutes())}`
+  }
 
   const add = (type: FormFieldType) =>
     update([...fields, { id: genId(), type, label: FIELD_TYPES.find((f) => f.value === type)!.label, required: false }])
@@ -116,6 +128,63 @@ export default function FormDesigner({
             <Plus className="mr-1 h-3.5 w-3.5" /> {t.label}
           </Button>
         ))}
+      </div>
+
+      {/* 填写规则(后端校验) */}
+      <div className="space-y-3 rounded-lg border bg-muted/30 p-3">
+        <p className="text-xs font-medium text-muted-foreground">填写规则(可选)</p>
+        <div className="grid grid-cols-2 gap-3">
+          <div className="space-y-1.5">
+            <Label className="text-xs">每日限填次数</Label>
+            <Input
+              type="number" min={1}
+              placeholder="不限"
+              value={value.settings?.maxPerDay ?? ''}
+              onChange={(e) => setSettings({ maxPerDay: e.target.value ? Number(e.target.value) : undefined })}
+              className="h-8"
+            />
+          </div>
+          <div className="space-y-1.5">
+            <Label className="text-xs">落地页展示记录</Label>
+            <Select
+              value={value.settings?.publicRecords ?? 'off'}
+              onValueChange={(v) => setSettings({ publicRecords: v as 'off' | 'summary' | 'detail' })}
+            >
+              <SelectTrigger className="h-8"><SelectValue /></SelectTrigger>
+              <SelectContent>
+                <SelectItem value="off">不展示</SelectItem>
+                <SelectItem value="summary">仅时间序号</SelectItem>
+                <SelectItem value="detail">含内容摘要</SelectItem>
+              </SelectContent>
+            </Select>
+          </div>
+          <div className="space-y-1.5">
+            <Label className="text-xs">开始时间</Label>
+            <Input
+              type="datetime-local"
+              value={settingsField('startAt')}
+              onChange={(e) => setSettings({ startAt: e.target.value ? Math.floor(new Date(e.target.value).getTime() / 1000) : undefined })}
+              className="h-8"
+            />
+          </div>
+          <div className="space-y-1.5">
+            <Label className="text-xs">截止时间</Label>
+            <Input
+              type="datetime-local"
+              value={settingsField('endAt')}
+              onChange={(e) => setSettings({ endAt: e.target.value ? Math.floor(new Date(e.target.value).getTime() / 1000) : undefined })}
+              className="h-8"
+            />
+          </div>
+        </div>
+        <div className="flex items-center gap-2">
+          <Switch
+            id="once-per-user"
+            checked={!!value.settings?.oncePerUser}
+            onCheckedChange={(v) => setSettings({ oncePerUser: v || undefined })}
+          />
+          <Label htmlFor="once-per-user" className="cursor-pointer text-sm font-normal">每人仅可提交一次(按网络防重复)</Label>
+        </div>
       </div>
     </div>
   )

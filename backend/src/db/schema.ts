@@ -33,6 +33,8 @@ export interface QrCode {
   webhookUrl: string | null
   /** 周期任务频率(当前周期任务): null=普通码, 'daily'=每日, 'weekly'=每周 */
   taskFreq?: string | null
+  /** 分区/文件夹名 */
+  folder?: string | null
   createdAt: number
   updatedAt: number
 }
@@ -60,6 +62,9 @@ export interface FormRecord {
   codeId: string
   data: string
   ua: string | null
+  ip: string | null
+  serial: number | null
+  redeemed: number
   /** 审批状态: approved(默认,扫码提交) | pending(小程序添加,待审) | rejected */
   status?: string
   /** 提交人(小程序登录用户 id,「我填写的记录」用;H5 提交为 null) */
@@ -242,6 +247,11 @@ export function initSchema() {
   if (!columnExists('users', 'notifyRecord')) {
     db.exec(`ALTER TABLE users ADD COLUMN notifyRecord INTEGER NOT NULL DEFAULT 1`)
   }
+  // 表单凭证/核销/防重复指纹 + 码分区(文件夹)
+  if (!columnExists('form_records', 'ip')) db.exec(`ALTER TABLE form_records ADD COLUMN ip TEXT`)
+  if (!columnExists('form_records', 'serial')) db.exec(`ALTER TABLE form_records ADD COLUMN serial INTEGER`)
+  if (!columnExists('form_records', 'redeemed')) db.exec(`ALTER TABLE form_records ADD COLUMN redeemed INTEGER NOT NULL DEFAULT 0`)
+  if (!columnExists('qr_codes', 'folder')) db.exec(`ALTER TABLE qr_codes ADD COLUMN folder TEXT`)
   db.exec(
     'CREATE UNIQUE INDEX IF NOT EXISTS idx_users_openid ON users(openid) WHERE openid IS NOT NULL',
   )

@@ -71,5 +71,13 @@ export function buildPayload(c: ContentState): string {
     // page 类型:同 file/form,二维码内容是分享落地页 URL(见 /share/:code)
     case 'page':
       return ''
+
+    // 以下类型均同上:扫码进落地页
+    case 'directory':
+    case 'image':
+    case 'media':
+    case 'empty':
+    case 'wechat':
+      return ''
   }
 }

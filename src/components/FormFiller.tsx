@@ -1,6 +1,6 @@
 import { useRef, useState } from 'react'
 import { toast } from 'sonner'
-import { submitForm } from '@/api/share'
+import { submitForm, aiFill } from '@/api/share'
 import { ApiError } from '@/lib/http'
 import type { FormDefinition, FormField } from '@/types/qr'
 import { Button } from '@/components/ui/button'
@@ -13,16 +13,39 @@ import SignaturePad from './SignaturePad'
 export default function FormFiller({
   def,
   code,
+  aiReady,
 }: {
   def: FormDefinition | null
   code: string
+  aiReady?: boolean
 }) {
   const fields = def?.fields ?? []
   const [values, setValues] = useState<Record<string, string>>({})
   const [submitting, setSubmitting] = useState(false)
   const [done, setDone] = useState(false)
+  const [serial, setSerial] = useState<number | null>(null)
+  const [aiBusy, setAiBusy] = useState(false)
 
   const set = (id: string, v: string) => setValues((s) => ({ ...s, [id]: v }))
+
+  const onAiFill = async () => {
+    setAiBusy(true)
+    try {
+      const { values: vals } = await aiFill(code)
+      setValues((s) => {
+        const next = { ...s }
+        for (const [k, v] of Object.entries(vals)) {
+          if (typeof v === 'string' && v) next[k] = v
+        }
+        return next
+      })
+      toast.success('AI 已填入示例内容,请检查修改')
+    } catch (e) {
+      toast.error(e instanceof ApiError ? e.message : 'AI 填写失败')
+    } finally {
+      setAiBusy(false)
+    }
+  }
 
   const onSubmit = async (e: React.FormEvent) => {
     e.preventDefault()
@@ -34,7 +57,8 @@ export default function FormFiller({
     }
     setSubmitting(true)
     try {
-      await submitForm(code, values)
+      const res = await submitForm(code, values)
+      setSerial(res.serial ?? null)
       setDone(true)
     } catch (e) {
       toast.error(e instanceof ApiError ? e.message : '提交失败')
@@ -44,11 +68,30 @@ export default function FormFiller({
   }
 
   if (done) {
-    return <div className="py-8 text-center text-emerald-600">✓ 提交成功,感谢您的填写</div>
+    return (
+      <div className="py-6 text-center">
+        <p className="text-3xl">✅</p>
+        <p className="mt-2 font-medium text-emerald-600">提交成功，感谢您的填写</p>
+        {serial != null && (
+          <div className="mt-3 rounded-lg border border-dashed border-emerald-300 bg-emerald-50 p-3">
+            <p className="text-xs text-emerald-700">您的凭证号(请截图保存)</p>
+            <p className="font-mono text-2xl font-bold tracking-widest text-emerald-700">#{serial}</p>
+          </div>
+        )}
+      </div>
+    )
   }
 
   return (
     <form onSubmit={onSubmit} className="space-y-4">
+      {aiReady && fields.length > 0 && (
+        <div className="flex items-center gap-2">
+          <Button type="button" variant="outline" size="sm" disabled={aiBusy} onClick={onAiFill}>
+            🤖 {aiBusy ? 'AI 生成中…' : 'AI 帮我填'}
+          </Button>
+          <span className="text-[11px] text-muted-foreground">自动生成示例内容,可修改后提交</span>
+        </div>
+      )}
       {fields.map((f) => (
         <div key={f.id} className="space-y-1.5">
           <Label>
@@ -56,6 +99,9 @@ export default function FormFiller({
             {f.required && <span className="ml-0.5 text-destructive">*</span>}
           </Label>
           <FieldInput field={f} value={values[f.id] ?? ''} onChange={(v) => set(f.id, v)} />
+          {(f.type === 'text' || f.type === 'textarea') && (
+            <MicButton onText={(t) => set(f.id, ((values[f.id] ?? '') + ' ' + t).trim())} />
+          )}
         </div>
       ))}
       {fields.length === 0 && <p className="text-sm text-muted-foreground">该表单暂无字段</p>}
@@ -67,6 +113,47 @@ export default function FormFiller({
         {submitting ? '提交中…' : '提交'}
       </Button>
     </form>
+  )
+}
+
+/** 语音输入按钮(Web Speech API, 仅部分浏览器支持) */
+function MicButton({ onText }: { onText: (t: string) => void }) {
+  const [recording, setRecording] = useState(false)
+  const SR = (window as unknown as { SpeechRecognition?: unknown; webkitSpeechRecognition?: unknown })
+  const supported = !!(SR.SpeechRecognition || SR.webkitSpeechRecognition)
+  if (!supported) return null
+
+  const toggle = () => {
+    if (recording) {
+      setRecording(false)
+      return
+    }
+    const Ctor = (SR.SpeechRecognition || SR.webkitSpeechRecognition) as new () => {
+      lang: string
+      onresult: (e: { results: { 0: { transcript: string } }[] }) => void
+      onend: () => void
+      onerror: () => void
+      start: () => void
+      stop: () => void
+    }
+    const rec = new Ctor()
+    rec.lang = 'zh-CN'
+    rec.onresult = (e) => {
+      const text = Array.from(e.results as unknown as { 0: { transcript: string } }[])
+        .map((r) => r[0].transcript)
+        .join('')
+      onText(text)
+    }
+    rec.onend = () => setRecording(false)
+    rec.onerror = () => setRecording(false)
+    rec.start()
+    setRecording(true)
+  }
+
+  return (
+    <button type="button" onClick={toggle} className="text-xs text-muted-foreground transition hover:text-emerald-600">
+      {recording ? '🔴 录音中…点击停止' : '🎙️ 语音输入'}
+    </button>
   )
 }
 
@@ -250,6 +337,8 @@ function FieldInput({
     }
     case 'signature':
       return <SignaturePad onChange={onChange} />
+    case 'location':
+      return <LocationField value={value} onChange={onChange} />
     case 'image':
       return <ImageUploadField field={field} value={value} onChange={onChange} />
     case 'file':
@@ -258,4 +347,24 @@ function FieldInput({
     default:
       return <Input value={value} onChange={(e) => onChange(e.target.value)} placeholder={field.placeholder} />
   }
+}
+
+/** 定位字段: 一键获取当前坐标 */
+function LocationField({ value, onChange }: { value: string; onChange: (v: string) => void }) {
+  const [busy, setBusy] = useState(false)
+  const onLocate = () => {
+    setBusy(true)
+    getCoords()
+      .then(({ lat, lng }) => onChange(`${lat.toFixed(5)}, ${lng.toFixed(5)}`))
+      .catch(() => toast.error('定位失败,请检查定位权限'))
+      .finally(() => setBusy(false))
+  }
+  return (
+    <div className="space-y-2">
+      <Button type="button" variant="outline" size="sm" disabled={busy} onClick={onLocate}>
+        📍 {busy ? '定位中…' : '获取当前位置'}
+      </Button>
+      {value && <p className="rounded-lg bg-muted px-3 py-2 font-mono text-xs">{value}</p>}
+    </div>
+  )
 }

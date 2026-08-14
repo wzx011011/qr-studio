@@ -3,6 +3,7 @@ import QRCodeStyling from 'qr-code-styling'
 import {
   Type, Link2, Wifi, ContactRound, Phone, MessageSquare, Mail, FileText,
   Download, Copy, ImagePlus, Trash2, History, RotateCcw, Save, LogIn, ClipboardList, Newspaper,
+  ListTree, Image as ImageIcon, Film, CircleDashed, MessageCircle,
 } from 'lucide-react'
 import { toast } from 'sonner'
 import { Link } from 'react-router'
@@ -31,7 +32,9 @@ import BlockEditor from '@/components/BlockEditor'
 import { INDUSTRY_TEMPLATES, type IndustryTemplate } from '@/lib/templates'
 import {
   CONTENT_TYPE_LABELS, DEFAULT_CONTENT, DEFAULT_STYLE,
-  type Block, type ContentState, type ContentType, type FormDefinition, type HistoryItem, type PageContent, type StylePreset, type StyleState,
+  type Block, type ContentState, type ContentType, type DirectoryContent, type DirectoryItem,
+  type FormDefinition, type HistoryItem, type ImageContent, type MediaContent, type MediaItem,
+  type PageContent, type PageStyle, type StylePreset, type StyleState, type WechatContent,
 } from '@/types/qr'
 
 const HISTORY_KEY = 'qr-studio-history'
@@ -41,6 +44,7 @@ const EDIT_KEY = 'qr-studio-edit'
 const TYPE_ICONS: Record<ContentType, typeof Type> = {
   text: Type, url: Link2, wifi: Wifi, vcard: ContactRound,
   phone: Phone, sms: MessageSquare, email: Mail, file: FileText, form: ClipboardList, page: Newspaper,
+  directory: ListTree, image: ImageIcon, media: Film, empty: CircleDashed, wechat: MessageCircle,
 }
 
 const DOT_TYPES = [
@@ -135,12 +139,20 @@ export default function Generator() {
   const [editingId, setEditingId] = useState<string | null>(null)
   const [formDef, setFormDef] = useState<FormDefinition>({ fields: [] })
   const [pageBlocks, setPageBlocks] = useState<Block[]>([])
-  // 高级设置(密码/过期/上限/webhook)
+  const [pageStyle, setPageStyle] = useState<PageStyle>({})
+  // 新类型内容
+  const [dirItems, setDirItems] = useState<DirectoryItem[]>([])
+  const [imageItems, setImageItems] = useState<{ url: string; caption?: string }[]>([])
+  const [mediaItems, setMediaItems] = useState<MediaItem[]>([])
+  const [wechatInfo, setWechatInfo] = useState<WechatContent>({})
+  // 高级设置(密码/过期/上限/webhook/分区/周期)
   const [accessPass, setAccessPass] = useState('')
   const [passDirty, setPassDirty] = useState(false)
   const [expireAt, setExpireAt] = useState('') // datetime-local 字符串
   const [scanLimit, setScanLimit] = useState('')
   const [webhookUrl, setWebhookUrl] = useState('')
+  const [folder, setFolder] = useState('')
+  const [taskFreq, setTaskFreq] = useState<'daily' | 'weekly' | ''>('')
   const [savedShareCode, setSavedShareCode] = useState<string | null>(null)
   const [fileMeta, setFileMeta] = useState<{ fileUrl: string; fileName: string; fileSize: number } | null>(null)
   const [saving, setSaving] = useState(false)
@@ -162,6 +174,15 @@ export default function Generator() {
         setFormDef((rec.content as unknown as FormDefinition) ?? { fields: [] })
       } else if (rec.type === 'page') {
         setPageBlocks(((rec.content as unknown as PageContent)?.blocks) ?? [])
+        setPageStyle((rec.content as unknown as PageContent)?.pageStyle ?? {})
+      } else if (rec.type === 'directory') {
+        setDirItems(((rec.content as unknown as DirectoryContent)?.items) ?? [])
+      } else if (rec.type === 'image') {
+        setImageItems(((rec.content as unknown as ImageContent)?.images) ?? [])
+      } else if (rec.type === 'media') {
+        setMediaItems(((rec.content as unknown as MediaContent)?.items) ?? [])
+      } else if (rec.type === 'wechat') {
+        setWechatInfo((rec.content as unknown as WechatContent) ?? {})
       } else if (rec.content) {
         setContent({ ...DEFAULT_CONTENT, ...rec.content })
       }
@@ -175,6 +196,8 @@ export default function Generator() {
       setExpireAt(toLocalInput(rec.expireAt ?? null))
       setScanLimit(rec.scanLimit != null ? String(rec.scanLimit) : '')
       setWebhookUrl(rec.webhookUrl ?? '')
+      setFolder(rec.folder ?? '')
+      setTaskFreq((rec.taskFreq as 'daily' | 'weekly' | null) ?? '')
       toast.info(`正在编辑:${rec.title || CONTENT_TYPE_LABELS[rec.type]}`)
     } catch {
       /* ignore */
@@ -182,11 +205,13 @@ export default function Generator() {
   }, [])
 
   // file 类型的二维码内容 = 分享落地页 URL
+  const LIVE_TYPES: ContentType[] = ['file', 'form', 'page', 'directory', 'image', 'media', 'empty', 'wechat']
   const payload = useMemo(() => {
-    if (content.type === 'file' || content.type === 'form' || content.type === 'page') {
+    if (LIVE_TYPES.includes(content.type)) {
       return savedShareCode ? getShareUrl(savedShareCode) : ''
     }
     return buildPayload(content)
+    // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [content, savedShareCode])
 
   // 初始化 QR 实例
@@ -247,6 +272,11 @@ export default function Generator() {
       setFileMeta(null)
     }
     setPageBlocks([])
+    setPageStyle({})
+    setDirItems([])
+    setImageItems([])
+    setMediaItems([])
+    setWechatInfo({})
   }
 
   const handleLogoUpload = (file: File | undefined) => {
@@ -343,6 +373,8 @@ export default function Generator() {
     expireAt: expireAt ? Math.floor(new Date(expireAt).getTime() / 1000) : null,
     scanLimit: scanLimit ? Number(scanLimit) : null,
     webhookUrl: webhookUrl.trim() || null,
+    folder: folder.trim() || null,
+    taskFreq: taskFreq || null,
   })
 
   // 行业模板一键套用
@@ -397,27 +429,55 @@ export default function Generator() {
     }
     const isForm = content.type === 'form'
     const isPage = content.type === 'page'
+    // 各类型内容体与校验
+    let liveContent: ContentState | null = null
     if (isForm) {
       if (formDef.fields.length === 0) {
         toast.error('请先添加至少一个表单字段')
         return
       }
+      liveContent = formDef as unknown as ContentState
     } else if (isPage) {
       if (pageBlocks.length === 0) {
         toast.error('请先添加至少一个内容区块')
         return
       }
+      liveContent = { blocks: pageBlocks, pageStyle } as unknown as ContentState
+    } else if (content.type === 'directory') {
+      const valid = dirItems.filter((d) => d.title.trim() && d.shareCode.trim())
+      if (valid.length === 0) {
+        toast.error('请至少添加一条有效的目录项(标题+分享码)')
+        return
+      }
+      liveContent = { items: valid } as unknown as ContentState
+    } else if (content.type === 'image') {
+      const valid = imageItems.filter((im) => im.url)
+      if (valid.length === 0) {
+        toast.error('请先上传至少一张图片')
+        return
+      }
+      liveContent = { images: valid } as unknown as ContentState
+    } else if (content.type === 'media') {
+      const valid = mediaItems.filter((m) => m.url)
+      if (valid.length === 0) {
+        toast.error('请先上传至少一个音视频文件')
+        return
+      }
+      liveContent = { items: valid } as unknown as ContentState
+    } else if (content.type === 'wechat') {
+      liveContent = wechatInfo as unknown as ContentState
+    } else if (content.type === 'empty') {
+      liveContent = { type: 'empty' } as unknown as ContentState
     } else if (!payload) {
       toast.error('请先填写内容')
       return
     }
     try {
       setSaving(true)
-      const body = isForm
-        ? { type: 'form' as const, content: formDef as unknown as ContentState, style, ...advancedFields() }
-        : isPage
-        ? { type: 'page' as const, content: { blocks: pageBlocks } as unknown as ContentState, style, ...advancedFields() }
-        : { type: content.type, content, style, ...advancedFields() }
+      const body =
+        liveContent != null
+          ? { type: content.type, content: liveContent, style, ...advancedFields() }
+          : { type: content.type, content, style, ...advancedFields() }
       let shareCode: string
       if (editingId) {
         const { code } = await updateCode(editingId, body)
@@ -663,9 +723,156 @@ export default function Generator() {
                 图文页需要登录。请先 <Link to="/login" className="font-medium underline">登录</Link> 或 <Link to="/register" className="font-medium underline">注册</Link>。
               </div>
             ) : (
-              <BlockEditor value={pageBlocks} onChange={setPageBlocks} />
+              <>
+                <BlockEditor value={pageBlocks} onChange={setPageBlocks} />
+                {/* 落地页样式 */}
+                <div className="space-y-2 rounded-lg border bg-muted/30 p-3">
+                  <p className="text-xs font-medium text-muted-foreground">落地页样式</p>
+                  <div className="flex flex-wrap items-center gap-4">
+                    <div className="flex items-center gap-2">
+                      <Label className="text-xs">背景色</Label>
+                      <input
+                        type="color"
+                        value={pageStyle.bgColor || '#ffffff'}
+                        onChange={(e) => setPageStyle((s) => ({ ...s, bgColor: e.target.value }))}
+                        className="h-8 w-10 cursor-pointer rounded border"
+                      />
+                    </div>
+                    <div className="flex items-center gap-2">
+                      <Switch
+                        id="page-nav"
+                        checked={!!pageStyle.showNav}
+                        onCheckedChange={(v) => setPageStyle((s) => ({ ...s, showNav: v }))}
+                      />
+                      <Label htmlFor="page-nav" className="cursor-pointer text-sm font-normal">导航条(标题锚点)</Label>
+                    </div>
+                  </div>
+                </div>
+              </>
             )}
             <p className="text-xs text-muted-foreground">拼装图文区块,保存为活码后扫码即可查看;二维码不变,内容可随时修改。</p>
+          </div>
+        )
+
+      case 'directory':
+        return (
+          <div className="space-y-3">
+            <p className="text-xs text-muted-foreground">目录码: 一个二维码汇总多个活码(产品目录/设备台账/景点导航)。填写子码的分享码(在 Dashboard 复制链接末尾 8 位)。</p>
+            {dirItems.map((it, i) => (
+              <div key={i} className="grid grid-cols-[1fr_120px_32px] items-center gap-2">
+                <Input
+                  placeholder={`条目 ${i + 1} 标题`}
+                  value={it.title}
+                  onChange={(e) => setDirItems((arr) => arr.map((x, j) => (j === i ? { ...x, title: e.target.value } : x)))}
+                />
+                <Input
+                  placeholder="分享码"
+                  value={it.shareCode}
+                  onChange={(e) => setDirItems((arr) => arr.map((x, j) => (j === i ? { ...x, shareCode: e.target.value.trim() } : x)))}
+                  className="font-mono"
+                />
+                <Button size="icon" variant="ghost" className="text-destructive" onClick={() => setDirItems((arr) => arr.filter((_, j) => j !== i))}>
+                  <Trash2 className="h-4 w-4" />
+                </Button>
+              </div>
+            ))}
+            <Button variant="outline" size="sm" onClick={() => setDirItems((arr) => [...arr, { title: '', shareCode: '' }])}>
+              + 添加条目
+            </Button>
+          </div>
+        )
+
+      case 'image':
+        return (
+          <div className="space-y-3">
+            <FileDropzone
+              onFile={async (f) => {
+                if (!f.type.startsWith('image/')) return toast.error('请选择图片文件')
+                try {
+                  const up = await uploadFile(f)
+                  setImageItems((arr) => [...arr, { url: up.fileUrl, caption: '' }])
+                } catch {
+                  toast.error('上传失败')
+                }
+              }}
+              accept="image/*"
+              title="点击或拖拽上传图片"
+              hint="支持多张,扫码后逐张展示"
+            />
+            {imageItems.map((im, i) => (
+              <div key={i} className="flex items-center gap-2">
+                <img src={im.url} alt="" className="h-12 w-12 rounded border object-cover" />
+                <Input
+                  placeholder="图片说明(可选)"
+                  value={im.caption ?? ''}
+                  onChange={(e) => setImageItems((arr) => arr.map((x, j) => (j === i ? { ...x, caption: e.target.value } : x)))}
+                  className="h-8 text-sm"
+                />
+                <Button size="icon" variant="ghost" className="text-destructive" onClick={() => setImageItems((arr) => arr.filter((_, j) => j !== i))}>
+                  <Trash2 className="h-4 w-4" />
+                </Button>
+              </div>
+            ))}
+          </div>
+        )
+
+      case 'media':
+        return (
+          <div className="space-y-3">
+            <FileDropzone
+              onFile={async (f) => {
+                const kind = f.type.startsWith('video') ? 'video' : f.type.startsWith('audio') ? 'audio' : null
+                if (!kind) return toast.error('请选择视频或音频文件')
+                try {
+                  const up = await uploadFile(f)
+                  setMediaItems((arr) => [...arr, { url: up.fileUrl, name: up.fileName, kind: kind as 'video' | 'audio' }])
+                } catch {
+                  toast.error('上传失败')
+                }
+              }}
+              accept="video/*,audio/*"
+              title="点击或拖拽上传音视频"
+              hint="支持多个,扫码后在线播放"
+            />
+            {mediaItems.map((m, i) => (
+              <div key={i} className="flex items-center gap-2 text-sm">
+                <span>{m.kind === 'video' ? '🎬' : '🎵'}</span>
+                <span className="min-w-0 flex-1 truncate">{m.name}</span>
+                <Button size="icon" variant="ghost" className="text-destructive" onClick={() => setMediaItems((arr) => arr.filter((_, j) => j !== i))}>
+                  <Trash2 className="h-4 w-4" />
+                </Button>
+              </div>
+            ))}
+          </div>
+        )
+
+      case 'wechat':
+        return (
+          <div className="space-y-3">
+            <p className="text-xs text-muted-foreground">微信码: 展示小程序/公众号信息卡片。填写后扫码页显示引导信息(完整跳转需小程序上线)。</p>
+            <div className="grid grid-cols-2 gap-3">
+              <div className="space-y-1.5">
+                <Label>名称</Label>
+                <Input placeholder="如: 我的小程序" value={wechatInfo.name ?? ''} onChange={(e) => setWechatInfo((w) => ({ ...w, name: e.target.value }))} />
+              </div>
+              <div className="space-y-1.5">
+                <Label>AppID(可选)</Label>
+                <Input placeholder="wx1234567890" value={wechatInfo.appId ?? ''} onChange={(e) => setWechatInfo((w) => ({ ...w, appId: e.target.value }))} />
+              </div>
+              <div className="col-span-2 space-y-1.5">
+                <Label>页面路径(可选)</Label>
+                <Input placeholder="pages/index/index?id=1" value={wechatInfo.path ?? ''} onChange={(e) => setWechatInfo((w) => ({ ...w, path: e.target.value }))} />
+              </div>
+            </div>
+          </div>
+        )
+
+      case 'empty':
+        return (
+          <div className="space-y-2 rounded-lg border border-dashed p-6 text-center">
+            <p className="text-3xl">📭</p>
+            <p className="font-medium">空码: 先印刷,后绑定内容</p>
+            <p className="text-xs text-muted-foreground">现在生成二维码并印刷, 之后在 Dashboard 编辑此码填入内容, 印好的码立即生效。</p>
           </div>
         )
     }
@@ -896,6 +1103,28 @@ export default function Generator() {
                 className="h-9"
               />
             </div>
+            <div className="grid gap-4 sm:grid-cols-2">
+              <div className="space-y-1.5">
+                <Label className="text-xs text-muted-foreground">分区/文件夹(Dashboard 分组)</Label>
+                <Input
+                  placeholder="如: 2026活动 (选填)"
+                  value={folder}
+                  onChange={(e) => setFolder(e.target.value)}
+                  className="h-9"
+                />
+              </div>
+              <div className="space-y-1.5">
+                <Label className="text-xs text-muted-foreground">周期任务(表单码定期检查提醒)</Label>
+                <Select value={taskFreq || 'none'} onValueChange={(v) => setTaskFreq(v === 'none' ? '' : (v as 'daily' | 'weekly'))}>
+                  <SelectTrigger className="h-9"><SelectValue /></SelectTrigger>
+                  <SelectContent>
+                    <SelectItem value="none">不启用</SelectItem>
+                    <SelectItem value="daily">每日一次</SelectItem>
+                    <SelectItem value="weekly">每周一次</SelectItem>
+                  </SelectContent>
+                </Select>
+              </div>
+            </div>
           </CardContent>
         </Card>
       </div>
@@ -946,7 +1175,7 @@ export default function Generator() {
                 variant="outline"
                 className="w-full"
                 onClick={saveToCloud}
-                disabled={saving || (content.type === 'form' ? formDef.fields.length === 0 : content.type === 'page' ? pageBlocks.length === 0 : !payload)}
+                disabled={saving || (LIVE_TYPES.includes(content.type) && content.type !== 'form' && content.type !== 'page' ? false : content.type === 'form' ? formDef.fields.length === 0 : content.type === 'page' ? pageBlocks.length === 0 : !payload)}
               >
                 <Save className="mr-1.5 h-4 w-4" />
                 {saving

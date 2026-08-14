@@ -1,7 +1,7 @@
 import { useEffect, useMemo, useState } from 'react'
 import { Download, Search } from 'lucide-react'
 import { toast } from 'sonner'
-import { getRecords, exportRecordsCsv, type FormRecord } from '@/api/codes'
+import { getRecords, exportRecordsCsv, redeemRecord, type FormRecord } from '@/api/codes'
 import type { FormField } from '@/types/qr'
 import { ApiError } from '@/lib/http'
 import { Dialog, DialogContent, DialogHeader, DialogTitle } from '@/components/ui/dialog'
@@ -124,9 +124,35 @@ export default function RecordsDialog({
             <div className="max-h-[58vh] space-y-2 overflow-auto">
               {filtered.map((r) => (
                 <div key={r.id} className="rounded-lg border p-3 text-sm">
-                  <p className="mb-1.5 text-xs text-muted-foreground">
-                    {new Date(r.createdAt * 1000).toLocaleString()}
-                  </p>
+                  <div className="mb-1.5 flex items-center gap-2 text-xs">
+                    {r.serial != null && (
+                      <span className={`rounded px-1.5 py-0.5 font-mono font-semibold ${r.redeemed ? 'bg-muted text-muted-foreground line-through' : 'bg-emerald-100 text-emerald-700'}`}>
+                        #{r.serial}
+                      </span>
+                    )}
+                    <span className="text-muted-foreground">
+                      {new Date(r.createdAt * 1000).toLocaleString()}
+                    </span>
+                    {r.redeemed ? (
+                      <span className="text-emerald-600">已核销</span>
+                    ) : (
+                      <Button
+                        size="sm" variant="outline"
+                        className="ml-auto h-6 px-2 text-[11px]"
+                        onClick={async () => {
+                          try {
+                            await redeemRecord(codeId, r.id)
+                            setRecords((rs) => rs.map((x) => (x.id === r.id ? { ...x, redeemed: 1 } : x)))
+                            toast.success(`凭证 #${r.serial ?? ''} 已核销`)
+                          } catch (e) {
+                            toast.error(e instanceof ApiError ? e.message : '核销失败')
+                          }
+                        }}
+                      >
+                        核销
+                      </Button>
+                    )}
+                  </div>
                   <dl className="space-y-0.5">
                     {Object.entries(r.data).map(([k, v]) => {
                       const ft = fields.find((f) => f.id === k)?.type

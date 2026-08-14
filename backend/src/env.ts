@@ -23,5 +23,9 @@ export const env = {
   // 微信小程序:AppID / AppSecret(联调时填,留空则微信相关接口会报错但后端仍可启动)
   WX_APPID: process.env.WX_APPID ?? '',
   WX_SECRET: process.env.WX_SECRET ?? '',
+  // AI 能力(OpenAI 兼容接口, 如智谱GLM; 留空则禁用 AI 功能)
+  AI_API_KEY: process.env.AI_API_KEY ?? '',
+  AI_BASE_URL: process.env.AI_BASE_URL ?? 'https://open.bigmodel.cn/api/paas/v4',
+  AI_MODEL: process.env.AI_MODEL ?? 'glm-4-flash',
   isProd: process.env.NODE_ENV === 'production',
 }

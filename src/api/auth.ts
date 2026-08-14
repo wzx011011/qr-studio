@@ -33,3 +33,11 @@ export async function getApiKey(regenerate = false) {
     body: JSON.stringify({ regenerate }),
   })
 }
+
+/** 更新品牌名(白标, 付费功能) */
+export async function updateProfile(brandName: string | null) {
+  return http<{ ok: boolean }>('/api/auth/me', {
+    method: 'PATCH',
+    body: JSON.stringify({ brandName }),
+  })
+}

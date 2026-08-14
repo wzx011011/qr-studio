@@ -3,12 +3,14 @@ import { useParams } from 'react-router'
 import {
   ExternalLink, Download, FileText, Wifi, Phone, Mail, MessageSquare, ContactRound, Lock,
 } from 'lucide-react'
-import { getShare, recordScan, unlockShare, type ShareData } from '@/api/share'
+import { getShare, recordScan, unlockShare, getPublicRecords, askAi, type ShareData } from '@/api/share'
 import { ApiError } from '@/lib/http'
 import { formatFileSize } from '@/lib/share'
 import { buildPayload } from '@/lib/qr-payload'
 import FormFiller from '@/components/FormFiller'
-import type { Block, FormDefinition, PageContent } from '@/types/qr'
+import type {
+  Block, DirectoryContent, FormDefinition, ImageContent, MediaContent, PageContent, PageStyle, WechatContent,
+} from '@/types/qr'
 import { Card, CardContent } from '@/components/ui/card'
 import { Button } from '@/components/ui/button'
 import { Input } from '@/components/ui/input'
@@ -94,6 +96,9 @@ export default function Share() {
         <Card>
           <CardContent className="p-5">{renderContent(data, code!)}</CardContent>
         </Card>
+        {data.aiReady && (data.type === 'form' || data.type === 'page') && code && (
+          <AiAskBox code={code} />
+        )}
         <p className="text-center text-xs text-muted-foreground">
           已扫码 {data.scanCount} 次
           {data.ownerPlan === 'free'
@@ -196,13 +201,176 @@ function renderContent(d: ShareData, code: string) {
     }
 
     case 'form':
-      return <FormFiller def={c as unknown as FormDefinition | null} code={code} />
+      return (
+        <div className="space-y-5">
+          <FormFiller def={c as unknown as FormDefinition | null} code={code} aiReady={d.aiReady} />
+          <PublicRecords code={code} settings={(c as unknown as FormDefinition | null)?.settings} />
+        </div>
+      )
 
     case 'page': {
-      const blocks = (c as unknown as PageContent | null)?.blocks ?? []
-      return <PageBlocks blocks={blocks} />
+      const pc = c as unknown as PageContent | null
+      return <PageBlocks blocks={pc?.blocks ?? []} pageStyle={pc?.pageStyle} />
+    }
+
+    case 'directory': {
+      const items = (c as unknown as DirectoryContent | null)?.items ?? []
+      if (!items.length) return <p className="py-6 text-center text-sm text-muted-foreground">目录为空</p>
+      return (
+        <div className="space-y-2">
+          {items.map((it, i) => (
+            <a
+              key={i}
+              href={`/share/${it.shareCode}`}
+              className="flex items-center justify-between rounded-lg border p-3 transition hover:border-emerald-500 hover:bg-emerald-50/50"
+            >
+              <div className="min-w-0">
+                <p className="truncate font-medium">{it.title || it.shareCode}</p>
+                {it.note && <p className="truncate text-xs text-muted-foreground">{it.note}</p>}
+              </div>
+              <span className="ml-2 shrink-0 text-xs text-emerald-600">查看 ›</span>
+            </a>
+          ))}
+        </div>
+      )
+    }
+
+    case 'image': {
+      const images = (c as unknown as ImageContent | null)?.images ?? []
+      if (!images.length) return <p className="py-6 text-center text-sm text-muted-foreground">暂无图片</p>
+      return (
+        <div className="space-y-3">
+          {images.map((im, i) => (
+            <figure key={i} className="space-y-1">
+              <img src={im.url} alt={im.caption || ''} className="w-full rounded-lg" />
+              {im.caption && <figcaption className="text-center text-xs text-muted-foreground">{im.caption}</figcaption>}
+            </figure>
+          ))}
+        </div>
+      )
+    }
+
+    case 'media': {
+      const items = (c as unknown as MediaContent | null)?.items ?? []
+      if (!items.length) return <p className="py-6 text-center text-sm text-muted-foreground">暂无音视频</p>
+      return (
+        <div className="space-y-4">
+          {items.map((m, i) =>
+            m.kind === 'video' ? (
+              <video key={i} src={m.url} controls className="w-full rounded-lg" />
+            ) : (
+              <div key={i} className="space-y-1">
+                <p className="text-sm font-medium">{m.name}</p>
+                <audio src={m.url} controls className="w-full" />
+              </div>
+            ),
+          )}
+        </div>
+      )
+    }
+
+    case 'wechat': {
+      const w = c as unknown as WechatContent | null
+      return (
+        <div className="space-y-3 text-center">
+          <p className="text-4xl">💬</p>
+          <p className="font-medium">{w?.name || '微信码'}</p>
+          {w?.appId && <p className="break-all text-xs text-muted-foreground">AppID: {w.appId}</p>}
+          {w?.path && <p className="break-all text-xs text-muted-foreground">页面: {w.path}</p>}
+          <p className="text-xs text-muted-foreground">请在微信中扫码打开{w?.note ? ` · ${w.note}` : ''}</p>
+        </div>
+      )
+    }
+
+    case 'empty':
+      return (
+        <div className="space-y-2 py-6 text-center">
+          <p className="text-4xl">📭</p>
+          <p className="font-medium">该二维码尚未启用</p>
+          <p className="text-xs text-muted-foreground">内容正在准备中，请稍后再试</p>
+        </div>
+      )
+  }
+}
+
+/** 落地页「最近记录」(动态档案): owner 开启 publicRecords 时展示 */
+function PublicRecords({ code, settings }: { code: string; settings?: FormDefinition['settings'] }) {
+  const [records, setRecords] = useState<{ serial: number | null; createdAt: number; summary: string }[] | null>(null)
+  useEffect(() => {
+    if (!settings?.publicRecords || settings.publicRecords === 'off') return
+    getPublicRecords(code).then(({ records }) => setRecords(records)).catch(() => setRecords([]))
+  }, [code, settings?.publicRecords])
+  if (!records || records.length === 0) return null
+  return (
+    <div className="space-y-2 border-t pt-4">
+      <p className="text-xs font-medium text-muted-foreground">最近提交</p>
+      {records.map((r, i) => (
+        <div key={i} className="flex items-baseline gap-2 rounded-lg bg-muted/50 px-3 py-2 text-xs">
+          <span className="font-mono font-semibold text-emerald-700">#{r.serial ?? '-'}</span>
+          <span className="text-muted-foreground">{new Date(r.createdAt * 1000).toLocaleString()}</span>
+          {r.summary && <span className="min-w-0 flex-1 truncate">{r.summary}</span>}
+        </div>
+      ))}
+    </div>
+  )
+}
+
+/** AI 解读: 就页面内容提问 */
+function AiAskBox({ code }: { code: string }) {
+  const [q, setQ] = useState('')
+  const [answer, setAnswer] = useState('')
+  const [busy, setBusy] = useState(false)
+  const [err, setErr] = useState('')
+  const [open, setOpen] = useState(false)
+
+  const onAsk = async () => {
+    if (!q.trim()) return
+    setBusy(true)
+    setErr('')
+    setAnswer('')
+    try {
+      const { answer: a } = await askAi(code, q.trim())
+      setAnswer(a)
+    } catch (e) {
+      setErr(e instanceof ApiError ? e.message : '提问失败')
+    } finally {
+      setBusy(false)
     }
   }
+
+  return (
+    <Card>
+      <CardContent className="space-y-2 p-4">
+        <button
+          type="button"
+          className="flex w-full items-center justify-between text-sm font-medium"
+          onClick={() => setOpen((v) => !v)}
+        >
+          <span>🤖 有疑问? 问问 AI</span>
+          <span className="text-xs text-muted-foreground">{open ? '收起 ▲' : '展开 ▼'}</span>
+        </button>
+        {open && (
+          <>
+            <div className="flex gap-2">
+              <Input
+                placeholder="例如: 这个页面讲了什么?"
+                value={q}
+                onChange={(e) => setQ(e.target.value)}
+                onKeyDown={(e) => e.key === 'Enter' && onAsk()}
+              />
+              <Button size="sm" onClick={onAsk} disabled={busy || !q.trim()} className="bg-emerald-600 hover:bg-emerald-700">
+                {busy ? '…' : '问'}
+              </Button>
+            </div>
+            {err && <p className="text-xs text-destructive">{err}</p>}
+            {answer && (
+              <p className="whitespace-pre-wrap rounded-lg bg-muted/60 p-3 text-sm leading-relaxed">{answer}</p>
+            )}
+          </>
+        )}
+      </CardContent>
+    </Card>
+  )
 }
 
 function Row({ icon, label, value }: { icon?: React.ReactNode; label: string; value?: string | null }) {
@@ -228,18 +396,41 @@ function ActionButton({ href, icon, label, action }: { href: string; icon: React
   )
 }
 
-function PageBlocks({ blocks }: { blocks: Block[] }) {
+function PageBlocks({ blocks, pageStyle }: { blocks: Block[]; pageStyle?: PageStyle }) {
   if (blocks.length === 0) {
     return <p className="py-8 text-center text-sm text-muted-foreground">暂无内容</p>
   }
+  // 导航条: 收集 heading 文本作锚点
+  const headings = blocks.filter((b) => b.type === 'heading') as Extract<Block, { type: 'heading' }>[]
   return (
-    <div className="space-y-4">
+    <div
+      className="space-y-4 rounded-lg"
+      style={{
+        backgroundColor: pageStyle?.bgColor || undefined,
+        backgroundImage: pageStyle?.bgImage ? `url(${pageStyle.bgImage})` : undefined,
+        backgroundSize: 'cover',
+        backgroundPosition: 'center',
+      }}
+    >
+      {pageStyle?.showNav && headings.length > 1 && (
+        <nav className="sticky top-0 z-10 -mx-1 flex gap-2 overflow-x-auto bg-background/80 px-1 py-2 backdrop-blur">
+          {headings.map((h, i) => (
+            <a
+              key={h.id}
+              href={`#blk-${h.id}`}
+              className="shrink-0 rounded-full border px-3 py-1 text-xs transition hover:border-emerald-500 hover:text-emerald-600"
+            >
+              {h.text || `段落${i + 1}`}
+            </a>
+          ))}
+        </nav>
+      )}
       {blocks.map((b) => {
         switch (b.type) {
           case 'heading': {
             const lv = b.level ?? 2
             const cls = lv === 1 ? 'text-2xl font-bold' : lv === 3 ? 'text-base font-semibold' : 'text-xl font-bold'
-            return <p key={b.id} className={cls}>{b.text}</p>
+            return <p key={b.id} id={`blk-${b.id}`} className={`${cls} scroll-mt-16`}>{b.text}</p>
           }
           case 'text':
             return <p key={b.id} className="whitespace-pre-wrap break-words text-sm leading-relaxed">{b.text}</p>

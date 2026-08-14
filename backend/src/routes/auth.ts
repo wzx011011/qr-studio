@@ -88,6 +88,21 @@ export const authRoutes: FastifyPluginAsync = async (app) => {
     return { user }
   })
 
+  // 更新品牌名(白标, 付费功能: free 不可设置)
+  app.patch('/me', { onRequest: [app.authenticate] }, async (req, reply) => {
+    const { brandName } = (req.body ?? {}) as { brandName?: string | null }
+    if (brandName != null && String(brandName).length > 30) {
+      return reply.code(400).send({ error: '品牌名过长(≤30字)' })
+    }
+    const me = db.prepare('SELECT plan FROM users WHERE id = ?').get(req.user.sub) as { plan: string } | undefined
+    if (!me) return reply.code(404).send({ error: '用户不存在' })
+    if (brandName && me.plan === 'free') {
+      return reply.code(403).send({ error: '自定义品牌为付费功能，请先升级' })
+    }
+    db.prepare('UPDATE users SET brandName = ? WHERE id = ?').run(brandName ?? null, req.user.sub)
+    return { ok: true }
+  })
+
   // API Key 管理(开放API鉴权用)
   app.post('/apikey', { onRequest: [app.authenticate] }, async (req) => {
     // 已有则返回现有; 传 regenerate=true 则重置

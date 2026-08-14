@@ -19,6 +19,8 @@ export interface QrRecord {
   expireAt: number | null
   scanLimit: number | null
   webhookUrl: string | null
+  taskFreq: string | null
+  folder: string | null
   isOwner?: boolean
   createdAt: number
   updatedAt: number
@@ -36,6 +38,8 @@ export interface CreateCodeInput {
   expireAt?: number | null
   scanLimit?: number | null
   webhookUrl?: string | null
+  taskFreq?: string | null
+  folder?: string | null
 }
 
 export async function listCodes() {
@@ -105,6 +109,8 @@ export interface FormRecord {
   id: string
   data: Record<string, unknown>
   ua: string | null
+  serial: number | null
+  redeemed: number
   createdAt: number
 }
 
@@ -142,4 +148,9 @@ export async function addCollaborator(id: string, email: string) {
 
 export async function removeCollaborator(id: string, uid: string) {
   return http<{ ok: boolean }>(`/api/codes/${id}/collaborators/${uid}`, { method: 'DELETE' })
+}
+
+/** 凭证核销 */
+export async function redeemRecord(id: string, rid: string) {
+  return http<{ ok: boolean; serial: number | null }>(`/api/codes/${id}/records/${rid}/redeem`, { method: 'POST' })
 }

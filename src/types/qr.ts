@@ -1,4 +1,7 @@
-export type ContentType = 'text' | 'url' | 'wifi' | 'vcard' | 'phone' | 'sms' | 'email' | 'file' | 'form' | 'page'
+export type ContentType =
+  | 'text' | 'url' | 'wifi' | 'vcard' | 'phone' | 'sms' | 'email'
+  | 'file' | 'form' | 'page'
+  | 'directory' | 'image' | 'media' | 'empty' | 'wechat'
 
 export type DotType = 'square' | 'dots' | 'rounded' | 'extra-rounded' | 'classy' | 'classy-rounded'
 export type CornerSquareType = 'square' | 'dot' | 'extra-rounded'
@@ -72,6 +75,11 @@ export const CONTENT_TYPE_LABELS: Record<ContentType, string> = {
   file: '文件',
   form: '表单',
   page: '图文页',
+  directory: '目录',
+  image: '图片',
+  media: '音视频',
+  empty: '空码',
+  wechat: '微信',
 }
 
 export const DEFAULT_CONTENT: ContentState = {
@@ -113,7 +121,7 @@ export interface StylePreset {
 /** 表单字段类型 */
 export type FormFieldType =
   | 'text' | 'textarea' | 'number' | 'radio' | 'checkbox'
-  | 'select' | 'date' | 'image' | 'file' | 'signature'
+  | 'select' | 'date' | 'image' | 'file' | 'signature' | 'location'
 
 export interface FormField {
   id: string
@@ -126,9 +134,63 @@ export interface FormField {
   watermark?: boolean
 }
 
+/** 表单填写规则(后端 submit 校验) */
+export interface FormSettings {
+  /** 每日最多提交次数 */
+  maxPerDay?: number
+  /** 同一 IP 仅可提交一次(防重复) */
+  oncePerUser?: boolean
+  /** 仅在此时间段可填(unix 秒) */
+  startAt?: number
+  endAt?: number
+  /** 落地页展示最近提交: 'off' | 'summary' | 'detail' */
+  publicRecords?: 'off' | 'summary' | 'detail'
+}
+
 /** 表单码的内容定义(存入 qr_codes.content) */
 export interface FormDefinition {
   fields: FormField[]
+  settings?: FormSettings
+}
+
+/** 目录码: 一个码汇总多个子码 */
+export interface DirectoryItem {
+  title: string
+  shareCode: string
+  note?: string
+}
+export interface DirectoryContent {
+  items: DirectoryItem[]
+}
+
+/** 图片码: 单图/多图展示 */
+export interface ImageContent {
+  images: { url: string; caption?: string }[]
+}
+
+/** 音视频码 */
+export interface MediaItem {
+  url: string
+  name: string
+  kind: 'video' | 'audio'
+}
+export interface MediaContent {
+  items: MediaItem[]
+}
+
+/** 微信码(占位: 小程序参数/公众号跳转, 数据模型就绪) */
+export interface WechatContent {
+  appId?: string
+  path?: string
+  name?: string
+  note?: string
+}
+
+/** 图文页落地页样式 */
+export interface PageStyle {
+  bgColor?: string
+  bgImage?: string
+  showNav?: boolean
 }
 
 /** 图文页区块类型 */
@@ -166,4 +228,5 @@ export type Block = HeadingBlock | TextBlock | ImageBlock | ButtonBlock | Divide
 /** 图文页的内容定义(存入 qr_codes.content) */
 export interface PageContent {
   blocks: Block[]
+  pageStyle?: PageStyle
 }

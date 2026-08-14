@@ -4,7 +4,7 @@ import { db } from '../db'
 import type { QrCode } from '../db/schema'
 import { generateId, generateShareCode } from '../lib/share-code'
 
-const ALLOWED_TYPES = ['text', 'url', 'wifi', 'vcard', 'phone', 'sms', 'email', 'file', 'form', 'page'] as const
+const ALLOWED_TYPES = ['text', 'url', 'wifi', 'vcard', 'phone', 'sms', 'email', 'file', 'form', 'page', 'directory', 'image', 'media', 'empty', 'wechat'] as const
 
 const createSchema = z.object({
   type: z.enum(ALLOWED_TYPES),
@@ -19,10 +19,11 @@ const createSchema = z.object({
   scanLimit: z.number().int().positive().nullable().optional(),
   webhookUrl: z.string().url().max(500).nullable().optional(),
   taskFreq: z.enum(['daily', 'weekly']).nullable().optional(),
+  folder: z.string().max(50).nullable().optional(),
 })
 
 const batchSchema = z.object({
-  type: z.enum(['text', 'url']),
+  type: z.enum(['text', 'url', 'empty']),
   items: z.array(z.object({
     title: z.string().max(100).optional(),
     content: z.string().min(1).max(2000),
@@ -44,6 +45,7 @@ const updateSchema = z.object({
   scanLimit: z.number().int().positive().nullable().optional(),
   webhookUrl: z.string().url().max(500).nullable().optional(),
   taskFreq: z.enum(['daily', 'weekly']).nullable().optional(),
+  folder: z.string().max(50).nullable().optional(),
 })
 
 function toView(row: QrCode) {
@@ -65,6 +67,7 @@ function toView(row: QrCode) {
     scanLimit: row.scanLimit,
     webhookUrl: row.webhookUrl,
     taskFreq: row.taskFreq ?? null,
+    folder: row.folder ?? null,
     createdAt: row.createdAt,
     updatedAt: row.updatedAt,
   }
@@ -103,7 +106,7 @@ export const codesRoutes: FastifyPluginAsync = async (app) => {
     if (!parsed.success) {
       return reply.code(400).send({ error: '参数错误', detail: parsed.error.flatten() })
     }
-    const { type, title, content, style, fileUrl, fileName, fileSize, accessPass, expireAt, scanLimit, webhookUrl, taskFreq } = parsed.data
+    const { type, title, content, style, fileUrl, fileName, fileSize, accessPass, expireAt, scanLimit, webhookUrl, taskFreq, folder } = parsed.data
 
     let shareCode = generateShareCode()
     while (db.prepare('SELECT id FROM qr_codes WHERE shareCode = ?').get(shareCode)) {
@@ -114,8 +117,8 @@ export const codesRoutes: FastifyPluginAsync = async (app) => {
     db.prepare(
       `INSERT INTO qr_codes
         (id, ownerUserId, shareCode, type, title, content, style, fileUrl, fileName, fileSize,
-         accessPass, expireAt, scanLimit, webhookUrl, taskFreq)
-       VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
+         accessPass, expireAt, scanLimit, webhookUrl, taskFreq, folder)
+       VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
     ).run(
       id,
       req.user.sub,
@@ -132,6 +135,7 @@ export const codesRoutes: FastifyPluginAsync = async (app) => {
       scanLimit ?? null,
       webhookUrl ?? null,
       taskFreq ?? null,
+      folder ?? null,
     )
 
     const created = db.prepare('SELECT * FROM qr_codes WHERE id = ?').get(id) as unknown as QrCode
@@ -164,7 +168,10 @@ export const codesRoutes: FastifyPluginAsync = async (app) => {
         let shareCode = generateShareCode()
         while (checkCode.get(shareCode)) shareCode = generateShareCode()
         const newId = generateId()
-        const content = type === 'url' ? { type: 'url', url: item.content } : { type: 'text', text: item.content }
+        const content =
+          type === 'url' ? { type: 'url', url: item.content }
+          : type === 'empty' ? { type: 'empty' }
+          : { type: 'text', text: item.content }
         insert.run(newId, req.user.sub, shareCode, type, item.title ?? null, JSON.stringify(content), styleJson, batchId, i + 1)
         created.push({ id: newId, shareCode, serialNo: i + 1, title: item.title ?? null })
       })
@@ -221,8 +228,8 @@ export const codesRoutes: FastifyPluginAsync = async (app) => {
   app.get<{ Params: { id: string } }>('/:id/records', { onRequest: [app.authenticate] }, async (req, reply) => {
     if (!accessInfo(req.params.id, req.user.sub)) return reply.code(404).send({ error: '不存在' })
     const rows = db
-      .prepare('SELECT id, data, ua, status, submitter, createdAt FROM form_records WHERE codeId = ? ORDER BY createdAt DESC')
-      .all(req.params.id) as { id: string; data: string; ua: string | null; status: string; submitter: string | null; createdAt: number }[]
+      .prepare('SELECT id, data, ua, status, submitter, serial, redeemed, createdAt FROM form_records WHERE codeId = ? ORDER BY createdAt DESC')
+      .all(req.params.id) as { id: string; data: string; ua: string | null; status: string; submitter: string | null; serial: number | null; redeemed: number; createdAt: number }[]
     return { records: rows.map((r) => ({ ...r, data: JSON.parse(r.data) })) }
   })
 
@@ -239,6 +246,18 @@ export const codesRoutes: FastifyPluginAsync = async (app) => {
         req.params.id,
       )
     return { ok: true, changes: r.changes }
+  })
+
+  // 凭证核销(属主或协作者): redeemed 0→1, 返回该记录摘要
+  app.post<{ Params: { id: string; rid: string } }>('/:id/records/:rid/redeem', { onRequest: [app.authenticate] }, async (req, reply) => {
+    if (!accessInfo(req.params.id, req.user.sub)) return reply.code(404).send({ error: '不存在' })
+    const row = db
+      .prepare('SELECT redeemed, serial FROM form_records WHERE id = ? AND codeId = ?')
+      .get(req.params.rid, req.params.id) as { redeemed: number; serial: number | null } | undefined
+    if (!row) return reply.code(404).send({ error: '记录不存在' })
+    if (row.redeemed) return reply.code(409).send({ error: `凭证 #${row.serial ?? ''} 已核销过` })
+    db.prepare('UPDATE form_records SET redeemed = 1 WHERE id = ?').run(req.params.rid)
+    return { ok: true, serial: row.serial }
   })
 
   // 批量添加记录(小程序): 逐条入库,状态=待审,submitter=当前用户
@@ -313,6 +332,7 @@ export const codesRoutes: FastifyPluginAsync = async (app) => {
     if (d.scanLimit !== undefined) { sets.push('scanLimit = ?'); vals.push(d.scanLimit ?? null) }
     if (d.webhookUrl !== undefined) { sets.push('webhookUrl = ?'); vals.push(d.webhookUrl ?? null) }
     if (d.taskFreq !== undefined) { sets.push('taskFreq = ?'); vals.push(d.taskFreq ?? null) }
+    if (d.folder !== undefined) { sets.push('folder = ?'); vals.push(d.folder ?? null) }
     vals.push(req.params.id)
 
     db.prepare(`UPDATE qr_codes SET ${sets.join(', ')} WHERE id = ?`).run(...vals)
