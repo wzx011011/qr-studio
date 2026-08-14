@@ -10,6 +10,8 @@ export interface ShareData {
   fileName: string | null
   fileSize: number | null
   scanCount: number
+  ownerPlan: string
+  brandName: string | null
 }
 
 export async function getShare(code: string) {

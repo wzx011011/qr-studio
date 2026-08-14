@@ -6,9 +6,13 @@ import { generateId } from '../lib/share-code'
 export const shareRoutes: FastifyPluginAsync = async (app) => {
   // 公开:获取码内容(扫码落地页数据)
   app.get<{ Params: { code: string } }>('/:code', async (req, reply) => {
-    const row = db.prepare('SELECT * FROM qr_codes WHERE shareCode = ?').get(req.params.code) as unknown as
-      | QrCode
-      | undefined
+    const row = db
+      .prepare(
+        `SELECT q.*, u.plan AS ownerPlan, u.brandName AS ownerBrandName
+         FROM qr_codes q JOIN users u ON u.id = q.ownerUserId
+         WHERE q.shareCode = ?`,
+      )
+      .get(req.params.code) as unknown as (QrCode & { ownerPlan: string; ownerBrandName: string | null }) | undefined
     if (!row) return reply.code(404).send({ error: '码不存在或已删除' })
 
     return {
@@ -21,6 +25,8 @@ export const shareRoutes: FastifyPluginAsync = async (app) => {
         fileName: row.fileName,
         fileSize: row.fileSize,
         scanCount: row.scanCount,
+        ownerPlan: row.ownerPlan,
+        brandName: row.ownerBrandName,
       },
     }
   })

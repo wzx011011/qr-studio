@@ -4,6 +4,8 @@ export interface AuthUser {
   id: string
   email: string
   name: string
+  plan: string
+  brandName: string | null
 }
 
 export async function register(v: { email: string; password: string; name: string }) {

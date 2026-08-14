@@ -5,6 +5,8 @@ export interface User {
   email: string
   passwordHash: string
   name: string
+  plan: string
+  brandName: string | null
   createdAt: number
 }
 
@@ -46,6 +48,11 @@ export interface FormRecord {
  * 启动时建表(幂等)。
  * 不使用独立迁移工具:结构变更时手动在此追加 ALTER 语句。
  */
+function columnExists(table: string, col: string): boolean {
+  const rows = db.prepare(`PRAGMA table_info(${table})`).all() as { name: string }[]
+  return rows.some((r) => r.name === col)
+}
+
 export function initSchema() {
   db.exec(`
     CREATE TABLE IF NOT EXISTS users (
@@ -53,6 +60,8 @@ export function initSchema() {
       email TEXT NOT NULL UNIQUE,
       passwordHash TEXT NOT NULL,
       name TEXT NOT NULL,
+      plan TEXT NOT NULL DEFAULT 'free',
+      brandName TEXT,
       createdAt INTEGER NOT NULL DEFAULT (unixepoch())
     );
     CREATE TABLE IF NOT EXISTS qr_codes (
@@ -91,4 +100,7 @@ export function initSchema() {
     );
     CREATE INDEX IF NOT EXISTS idx_records_code ON form_records(codeId);
   `)
+  // 老库升级(幂等): users 加 plan / brandName 列
+  if (!columnExists('users', 'plan')) db.exec(`ALTER TABLE users ADD COLUMN plan TEXT NOT NULL DEFAULT 'free'`)
+  if (!columnExists('users', 'brandName')) db.exec(`ALTER TABLE users ADD COLUMN brandName TEXT`)
 }

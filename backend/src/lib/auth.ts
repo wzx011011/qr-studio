@@ -25,6 +25,6 @@ export function verifyPassword(password: string, stored: string): boolean {
 }
 
 /** 去掉敏感字段后的用户视图 */
-export function publicUser(u: { id: string; email: string; name: string }) {
-  return { id: u.id, email: u.email, name: u.name }
+export function publicUser(u: { id: string; email: string; name: string; plan: string; brandName: string | null }) {
+  return { id: u.id, email: u.email, name: u.name, plan: u.plan, brandName: u.brandName }
 }

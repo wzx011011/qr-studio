@@ -43,7 +43,12 @@ export default function Share() {
           <CardContent className="p-5">{renderContent(data, code!)}</CardContent>
         </Card>
         <p className="text-center text-xs text-muted-foreground">
-          已扫码 {data.scanCount} 次 · 由码力生成
+          已扫码 {data.scanCount} 次
+          {data.ownerPlan === 'free'
+            ? ' · 由码力生成'
+            : data.brandName
+            ? ` · ${data.brandName}`
+            : ''}
         </p>
       </div>
     </div>

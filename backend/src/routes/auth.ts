@@ -30,7 +30,7 @@ export const authRoutes: FastifyPluginAsync = async (app) => {
       hashPassword(password),
     )
     const token = app.jwt.sign({ sub: id }, { expiresIn: '7d' })
-    return { user: { id, email, name }, token }
+    return { user: { id, email, name, plan: 'free', brandName: null }, token }
   })
 
   app.post('/login', async (req, reply) => {
@@ -50,8 +50,8 @@ export const authRoutes: FastifyPluginAsync = async (app) => {
 
   app.get('/me', { onRequest: [app.authenticate] }, async (req, reply) => {
     const user = db
-      .prepare('SELECT id, email, name FROM users WHERE id = ?')
-      .get(req.user.sub) as unknown as { id: string; email: string; name: string } | undefined
+      .prepare('SELECT id, email, name, plan, brandName FROM users WHERE id = ?')
+      .get(req.user.sub) as unknown as { id: string; email: string; name: string; plan: string; brandName: string | null } | undefined
     if (!user) return reply.code(404).send({ error: '用户不存在' })
     return { user }
   })
