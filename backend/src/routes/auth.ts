@@ -3,7 +3,7 @@ import { z } from 'zod'
 import { db } from '../db'
 import type { User } from '../db/schema'
 import { hashPassword, verifyPassword, publicUser } from '../lib/auth'
-import { generateId } from '../lib/share-code'
+import { generateId, generateApiKey } from '../lib/share-code'
 
 const credentials = z.object({
   email: z.string().email(),
@@ -54,5 +54,18 @@ export const authRoutes: FastifyPluginAsync = async (app) => {
       .get(req.user.sub) as unknown as { id: string; email: string; name: string; plan: string; brandName: string | null } | undefined
     if (!user) return reply.code(404).send({ error: '用户不存在' })
     return { user }
+  })
+
+  // API Key 管理(开放API鉴权用)
+  app.post('/apikey', { onRequest: [app.authenticate] }, async (req) => {
+    // 已有则返回现有; 传 regenerate=true 则重置
+    const { regenerate } = (req.body ?? {}) as { regenerate?: boolean }
+    const existing = db.prepare('SELECT apiKey FROM users WHERE id = ?').get(req.user.sub) as
+      | { apiKey: string | null }
+      | undefined
+    if (existing?.apiKey && !regenerate) return { apiKey: existing.apiKey }
+    const key = generateApiKey()
+    db.prepare('UPDATE users SET apiKey = ? WHERE id = ?').run(key, req.user.sub)
+    return { apiKey: key }
   })
 }

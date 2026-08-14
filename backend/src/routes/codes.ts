@@ -14,6 +14,10 @@ const createSchema = z.object({
   fileUrl: z.string().optional(),
   fileName: z.string().optional(),
   fileSize: z.number().int().nonnegative().optional(),
+  accessPass: z.string().max(64).nullable().optional(),
+  expireAt: z.number().int().positive().nullable().optional(),
+  scanLimit: z.number().int().positive().nullable().optional(),
+  webhookUrl: z.string().url().max(500).nullable().optional(),
 })
 
 const batchSchema = z.object({
@@ -34,6 +38,10 @@ const updateSchema = z.object({
   fileUrl: z.string().nullable().optional(),
   fileName: z.string().nullable().optional(),
   fileSize: z.number().int().nonnegative().nullable().optional(),
+  accessPass: z.string().max(64).nullable().optional(),
+  expireAt: z.number().int().positive().nullable().optional(),
+  scanLimit: z.number().int().positive().nullable().optional(),
+  webhookUrl: z.string().url().max(500).nullable().optional(),
 })
 
 function toView(row: QrCode) {
@@ -50,18 +58,40 @@ function toView(row: QrCode) {
     scanCount: row.scanCount,
     batchId: row.batchId,
     serialNo: row.serialNo,
+    hasPass: !!row.accessPass,
+    expireAt: row.expireAt,
+    scanLimit: row.scanLimit,
+    webhookUrl: row.webhookUrl,
     createdAt: row.createdAt,
     updatedAt: row.updatedAt,
   }
 }
 
 export const codesRoutes: FastifyPluginAsync = async (app) => {
-  // 列出当前用户的全部码
+  // 属主或协作者可访问(返回 null=无权); DELETE 仍仅属主
+  function accessInfo(codeId: string, userId: string): { isOwner: boolean } | null {
+    const row = db.prepare('SELECT ownerUserId FROM qr_codes WHERE id = ?').get(codeId) as
+      | { ownerUserId: string }
+      | undefined
+    if (!row) return null
+    if (row.ownerUserId === userId) return { isOwner: true }
+    const collab = db.prepare('SELECT 1 AS ok FROM code_collaborators WHERE codeId = ? AND userId = ?').get(codeId, userId)
+    return collab ? { isOwner: false } : null
+  }
+
+  // 列出当前用户的码(含与 collaborator 的共享码)
   app.get('/', { onRequest: [app.authenticate] }, async (req) => {
     const rows = db
-      .prepare('SELECT * FROM qr_codes WHERE ownerUserId = ? ORDER BY createdAt DESC')
-      .all(req.user.sub) as unknown as QrCode[]
-    return { codes: rows.map(toView) }
+      .prepare(
+        `SELECT q.*, CASE WHEN q.ownerUserId = ? THEN 1 ELSE 0 END AS isOwner
+         FROM qr_codes q
+         LEFT JOIN code_collaborators cc ON cc.codeId = q.id
+         WHERE q.ownerUserId = ? OR cc.userId = ?
+         GROUP BY q.id
+         ORDER BY q.createdAt DESC`,
+      )
+      .all(req.user.sub, req.user.sub, req.user.sub) as unknown as (QrCode & { isOwner: number })[]
+    return { codes: rows.map((r) => ({ ...toView(r), isOwner: r.isOwner === 1 })) }
   })
 
   // 创建码(shareCode 碰撞则重生成)
@@ -70,7 +100,7 @@ export const codesRoutes: FastifyPluginAsync = async (app) => {
     if (!parsed.success) {
       return reply.code(400).send({ error: '参数错误', detail: parsed.error.flatten() })
     }
-    const { type, title, content, style, fileUrl, fileName, fileSize } = parsed.data
+    const { type, title, content, style, fileUrl, fileName, fileSize, accessPass, expireAt, scanLimit, webhookUrl } = parsed.data
 
     let shareCode = generateShareCode()
     while (db.prepare('SELECT id FROM qr_codes WHERE shareCode = ?').get(shareCode)) {
@@ -80,8 +110,9 @@ export const codesRoutes: FastifyPluginAsync = async (app) => {
     const id = generateId()
     db.prepare(
       `INSERT INTO qr_codes
-        (id, ownerUserId, shareCode, type, title, content, style, fileUrl, fileName, fileSize)
-       VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
+        (id, ownerUserId, shareCode, type, title, content, style, fileUrl, fileName, fileSize,
+         accessPass, expireAt, scanLimit, webhookUrl)
+       VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
     ).run(
       id,
       req.user.sub,
@@ -93,6 +124,10 @@ export const codesRoutes: FastifyPluginAsync = async (app) => {
       fileUrl ?? null,
       fileName ?? null,
       fileSize ?? null,
+      accessPass ?? null,
+      expireAt ?? null,
+      scanLimit ?? null,
+      webhookUrl ?? null,
     )
 
     const created = db.prepare('SELECT * FROM qr_codes WHERE id = ?').get(id) as unknown as QrCode
@@ -138,21 +173,18 @@ export const codesRoutes: FastifyPluginAsync = async (app) => {
     return { batchId, batchName: batchName ?? null, count: created.length, codes: created }
   })
 
-  // 详情(仅属主)
+  // 详情(属主或协作者)
   app.get<{ Params: { id: string } }>('/:id', { onRequest: [app.authenticate] }, async (req, reply) => {
     const row = db.prepare('SELECT * FROM qr_codes WHERE id = ?').get(req.params.id) as unknown as
       | QrCode
       | undefined
-    if (!row || row.ownerUserId !== req.user.sub) return reply.code(404).send({ error: '不存在' })
+    if (!row || !accessInfo(req.params.id, req.user.sub)) return reply.code(404).send({ error: '不存在' })
     return { code: toView(row) }
   })
 
-  // 统计:近 30 天扫码趋势 + 设备占比(仅属主)
+  // 统计:近 30 天扫码趋势 + 设备占比 + 地域分布(属主或协作者)
   app.get<{ Params: { id: string } }>('/:id/stats', { onRequest: [app.authenticate] }, async (req, reply) => {
-    const owner = db
-      .prepare('SELECT ownerUserId FROM qr_codes WHERE id = ?')
-      .get(req.params.id) as unknown as { ownerUserId: string } | undefined
-    if (!owner || owner.ownerUserId !== req.user.sub) return reply.code(404).send({ error: '不存在' })
+    if (!accessInfo(req.params.id, req.user.sub)) return reply.code(404).send({ error: '不存在' })
 
     const since = Math.floor(Date.now() / 1000) - 30 * 86400
     const daily = db
@@ -171,27 +203,32 @@ export const codesRoutes: FastifyPluginAsync = async (app) => {
       if (/Mobile|Android|iPhone|iPod/i.test(ua)) mobile++
       else pc++
     }
-    return { total: uas.length, daily, device: { mobile, pc } }
+    const cities = db
+      .prepare(
+        `SELECT city, COUNT(*) AS c FROM scans
+         WHERE codeId = ? AND city IS NOT NULL AND city != ''
+         GROUP BY city ORDER BY c DESC LIMIT 10`,
+      )
+      .all(req.params.id) as { city: string; c: number }[]
+    return { total: uas.length, daily, device: { mobile, pc }, cities }
   })
 
-  // 表单记录列表(仅属主)
+  // 表单记录列表(属主或协作者)
   app.get<{ Params: { id: string } }>('/:id/records', { onRequest: [app.authenticate] }, async (req, reply) => {
-    const owner = db
-      .prepare('SELECT ownerUserId FROM qr_codes WHERE id = ?')
-      .get(req.params.id) as unknown as { ownerUserId: string } | undefined
-    if (!owner || owner.ownerUserId !== req.user.sub) return reply.code(404).send({ error: '不存在' })
+    if (!accessInfo(req.params.id, req.user.sub)) return reply.code(404).send({ error: '不存在' })
     const rows = db
       .prepare('SELECT id, data, ua, createdAt FROM form_records WHERE codeId = ? ORDER BY createdAt DESC')
       .all(req.params.id) as { id: string; data: string; ua: string | null; createdAt: number }[]
     return { records: rows.map((r) => ({ ...r, data: JSON.parse(r.data) })) }
   })
 
-  // 表单记录导出 CSV(仅属主)
+  // 表单记录导出 CSV(属主或协作者)
   app.get<{ Params: { id: string } }>('/:id/records/export', { onRequest: [app.authenticate] }, async (req, reply) => {
+    if (!accessInfo(req.params.id, req.user.sub)) return reply.code(404).send({ error: '不存在' })
     const code = db
-      .prepare('SELECT ownerUserId, content FROM qr_codes WHERE id = ?')
-      .get(req.params.id) as unknown as { ownerUserId: string; content: string | null } | undefined
-    if (!code || code.ownerUserId !== req.user.sub) return reply.code(404).send({ error: '不存在' })
+      .prepare('SELECT content FROM qr_codes WHERE id = ?')
+      .get(req.params.id) as unknown as { content: string | null } | undefined
+    if (!code) return reply.code(404).send({ error: '不存在' })
     const fields = code.content ? ((JSON.parse(code.content).fields ?? []) as { id: string; label: string }[]) : []
     const rows = db
       .prepare('SELECT data FROM form_records WHERE codeId = ? ORDER BY createdAt')
@@ -216,10 +253,7 @@ export const codesRoutes: FastifyPluginAsync = async (app) => {
     if (!parsed.success) {
       return reply.code(400).send({ error: '参数错误', detail: parsed.error.flatten() })
     }
-    const row = db
-      .prepare('SELECT ownerUserId FROM qr_codes WHERE id = ?')
-      .get(req.params.id) as unknown as { ownerUserId: string } | undefined
-    if (!row || row.ownerUserId !== req.user.sub) return reply.code(404).send({ error: '不存在' })
+    if (!accessInfo(req.params.id, req.user.sub)) return reply.code(404).send({ error: '不存在' })
 
     const d = parsed.data
     const sets: string[] = ['updatedAt = ?']
@@ -230,6 +264,10 @@ export const codesRoutes: FastifyPluginAsync = async (app) => {
     if (d.fileUrl !== undefined) { sets.push('fileUrl = ?'); vals.push(d.fileUrl ?? null) }
     if (d.fileName !== undefined) { sets.push('fileName = ?'); vals.push(d.fileName ?? null) }
     if (d.fileSize !== undefined) { sets.push('fileSize = ?'); vals.push(d.fileSize ?? null) }
+    if (d.accessPass !== undefined) { sets.push('accessPass = ?'); vals.push(d.accessPass ?? null) }
+    if (d.expireAt !== undefined) { sets.push('expireAt = ?'); vals.push(d.expireAt ?? null) }
+    if (d.scanLimit !== undefined) { sets.push('scanLimit = ?'); vals.push(d.scanLimit ?? null) }
+    if (d.webhookUrl !== undefined) { sets.push('webhookUrl = ?'); vals.push(d.webhookUrl ?? null) }
     vals.push(req.params.id)
 
     db.prepare(`UPDATE qr_codes SET ${sets.join(', ')} WHERE id = ?`).run(...vals)
@@ -237,13 +275,47 @@ export const codesRoutes: FastifyPluginAsync = async (app) => {
     return { code: toView(updated) }
   })
 
-  // 删除
+  // 删除(仅属主)
   app.delete<{ Params: { id: string } }>('/:id', { onRequest: [app.authenticate] }, async (req, reply) => {
     const row = db
       .prepare('SELECT ownerUserId FROM qr_codes WHERE id = ?')
       .get(req.params.id) as unknown as { ownerUserId: string } | undefined
     if (!row || row.ownerUserId !== req.user.sub) return reply.code(404).send({ error: '不存在' })
     db.prepare('DELETE FROM qr_codes WHERE id = ?').run(req.params.id)
+    return { ok: true }
+  })
+
+  // ==== 协作者管理(仅属主) ====
+  app.get<{ Params: { id: string } }>('/:id/collaborators', { onRequest: [app.authenticate] }, async (req, reply) => {
+    const a = accessInfo(req.params.id, req.user.sub)
+    if (!a) return reply.code(404).send({ error: '不存在' })
+    if (!a.isOwner) return reply.code(403).send({ error: '仅属主可管理协作者' })
+    const rows = db
+      .prepare(
+        `SELECT u.id, u.email, u.name FROM code_collaborators cc JOIN users u ON u.id = cc.userId WHERE cc.codeId = ?`,
+      )
+      .all(req.params.id) as { id: string; email: string; name: string }[]
+    return { collaborators: rows }
+  })
+
+  app.post<{ Params: { id: string } }>('/:id/collaborators', { onRequest: [app.authenticate] }, async (req, reply) => {
+    const a = accessInfo(req.params.id, req.user.sub)
+    if (!a) return reply.code(404).send({ error: '不存在' })
+    if (!a.isOwner) return reply.code(403).send({ error: '仅属主可管理协作者' })
+    const { email } = (req.body ?? {}) as { email?: string }
+    if (!email) return reply.code(400).send({ error: '请提供协作者邮箱' })
+    const target = db.prepare('SELECT id FROM users WHERE email = ?').get(email) as { id: string } | undefined
+    if (!target) return reply.code(404).send({ error: '该邮箱未注册' })
+    if (target.id === req.user.sub) return reply.code(400).send({ error: '不能添加自己' })
+    db.prepare('INSERT OR IGNORE INTO code_collaborators (codeId, userId) VALUES (?, ?)').run(req.params.id, target.id)
+    return { ok: true }
+  })
+
+  app.delete<{ Params: { id: string; uid: string } }>('/:id/collaborators/:uid', { onRequest: [app.authenticate] }, async (req, reply) => {
+    const a = accessInfo(req.params.id, req.user.sub)
+    if (!a) return reply.code(404).send({ error: '不存在' })
+    if (!a.isOwner) return reply.code(403).send({ error: '仅属主可管理协作者' })
+    db.prepare('DELETE FROM code_collaborators WHERE codeId = ? AND userId = ?').run(req.params.id, req.params.uid)
     return { ok: true }
   })
 }

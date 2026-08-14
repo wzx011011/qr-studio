@@ -10,11 +10,13 @@ import { authRoutes } from './routes/auth'
 import { codesRoutes } from './routes/codes'
 import { uploadRoutes } from './routes/upload'
 import { shareRoutes } from './routes/share'
+import { openRoutes } from './routes/open'
 
 // 启动时建表(幂等)
 initSchema()
 
-const app = Fastify({ logger: true })
+// trustProxy: 经 nginx/frp 转发时 req.ip 取 X-Forwarded-For 里的真实客户端 IP
+const app = Fastify({ logger: true, trustProxy: true })
 
 await app.register(cors, { origin: true, credentials: true })
 await app.register(jwt, { secret: env.JWT_SECRET })
@@ -25,6 +27,7 @@ await app.register(authRoutes, { prefix: '/api/auth' })
 await app.register(codesRoutes, { prefix: '/api/codes' })
 await app.register(uploadRoutes, { prefix: '/api/upload' })
 await app.register(shareRoutes, { prefix: '/api/share' })
+await app.register(openRoutes, { prefix: '/api/open' })
 
 // 文件静态服务:/uploads/* → UPLOAD_DIR
 await app.register(staticPlugin, {

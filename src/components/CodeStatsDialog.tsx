@@ -82,6 +82,24 @@ export default function CodeStatsDialog({
                 </ResponsiveContainer>
               </div>
             )}
+
+            {(data.cities ?? []).length > 0 && (
+              <div className="space-y-1.5">
+                <p className="text-xs text-muted-foreground">地域分布(近30天扫码)</p>
+                {(data.cities ?? []).map((c) => {
+                  const max = data.cities[0].c || 1
+                  return (
+                    <div key={c.city} className="flex items-center gap-2 text-xs">
+                      <span className="w-20 shrink-0 truncate">{c.city}</span>
+                      <div className="h-2 flex-1 overflow-hidden rounded bg-muted">
+                        <div className="h-2 rounded bg-emerald-600" style={{ width: `${Math.max(4, (c.c / max) * 100)}%` }} />
+                      </div>
+                      <span className="w-8 shrink-0 text-right text-muted-foreground">{c.c}</span>
+                    </div>
+                  )
+                })}
+              </div>
+            )}
           </div>
         )}
       </DialogContent>

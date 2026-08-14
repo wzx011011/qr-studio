@@ -7,6 +7,7 @@ export interface User {
   name: string
   plan: string
   brandName: string | null
+  apiKey: string | null
   createdAt: number
 }
 
@@ -24,17 +25,29 @@ export interface QrCode {
   scanCount: number
   batchId: string | null
   serialNo: number | null
+  accessPass: string | null
+  expireAt: number | null
+  scanLimit: number | null
+  webhookUrl: string | null
   createdAt: number
   updatedAt: number
 }
 
-/** 单次扫码记录(用于统计趋势/设备占比) */
+/** 单次扫码记录(用于统计趋势/设备占比/地域) */
 export interface ScanRecord {
   id: string
   codeId: string
   ua: string | null
   ip: string | null
+  city: string | null
   createdAt: number
+}
+
+/** 码的协作者(多人协作) */
+export interface CodeCollaborator {
+  codeId: string
+  userId: string
+  addedAt: number
 }
 
 /** 表单码的提交记录 */
@@ -64,6 +77,7 @@ export function initSchema() {
       name TEXT NOT NULL,
       plan TEXT NOT NULL DEFAULT 'free',
       brandName TEXT,
+      apiKey TEXT,
       createdAt INTEGER NOT NULL DEFAULT (unixepoch())
     );
     CREATE TABLE IF NOT EXISTS qr_codes (
@@ -80,6 +94,10 @@ export function initSchema() {
       scanCount INTEGER NOT NULL DEFAULT 0,
       batchId TEXT,
       serialNo INTEGER,
+      accessPass TEXT,
+      expireAt INTEGER,
+      scanLimit INTEGER,
+      webhookUrl TEXT,
       createdAt INTEGER NOT NULL DEFAULT (unixepoch()),
       updatedAt INTEGER NOT NULL DEFAULT (unixepoch())
     );
@@ -90,6 +108,7 @@ export function initSchema() {
       codeId TEXT NOT NULL REFERENCES qr_codes(id) ON DELETE CASCADE,
       ua TEXT,
       ip TEXT,
+      city TEXT,
       createdAt INTEGER NOT NULL DEFAULT (unixepoch())
     );
     CREATE INDEX IF NOT EXISTS idx_scans_code ON scans(codeId);
@@ -103,6 +122,14 @@ export function initSchema() {
       createdAt INTEGER NOT NULL DEFAULT (unixepoch())
     );
     CREATE INDEX IF NOT EXISTS idx_records_code ON form_records(codeId);
+
+    CREATE TABLE IF NOT EXISTS code_collaborators (
+      codeId TEXT NOT NULL REFERENCES qr_codes(id) ON DELETE CASCADE,
+      userId TEXT NOT NULL REFERENCES users(id) ON DELETE CASCADE,
+      addedAt INTEGER NOT NULL DEFAULT (unixepoch()),
+      PRIMARY KEY (codeId, userId)
+    );
+    CREATE INDEX IF NOT EXISTS idx_collab_user ON code_collaborators(userId);
   `)
   // 老库升级(幂等): users 加 plan / brandName 列
   if (!columnExists('users', 'plan')) db.exec(`ALTER TABLE users ADD COLUMN plan TEXT NOT NULL DEFAULT 'free'`)
@@ -110,4 +137,12 @@ export function initSchema() {
   // 老库升级(幂等): qr_codes 加 batchId / serialNo 列(一物一码批量)
   if (!columnExists('qr_codes', 'batchId')) db.exec(`ALTER TABLE qr_codes ADD COLUMN batchId TEXT`)
   if (!columnExists('qr_codes', 'serialNo')) db.exec(`ALTER TABLE qr_codes ADD COLUMN serialNo INTEGER`)
+  // 高级控制三件套 + webhook
+  if (!columnExists('qr_codes', 'accessPass')) db.exec(`ALTER TABLE qr_codes ADD COLUMN accessPass TEXT`)
+  if (!columnExists('qr_codes', 'expireAt')) db.exec(`ALTER TABLE qr_codes ADD COLUMN expireAt INTEGER`)
+  if (!columnExists('qr_codes', 'scanLimit')) db.exec(`ALTER TABLE qr_codes ADD COLUMN scanLimit INTEGER`)
+  if (!columnExists('qr_codes', 'webhookUrl')) db.exec(`ALTER TABLE qr_codes ADD COLUMN webhookUrl TEXT`)
+  // 开放API密钥 / 扫码城市
+  if (!columnExists('users', 'apiKey')) db.exec(`ALTER TABLE users ADD COLUMN apiKey TEXT`)
+  if (!columnExists('scans', 'city')) db.exec(`ALTER TABLE scans ADD COLUMN city TEXT`)
 }

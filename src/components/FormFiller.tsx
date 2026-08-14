@@ -1,4 +1,4 @@
-import { useState } from 'react'
+import { useRef, useState } from 'react'
 import { toast } from 'sonner'
 import { submitForm } from '@/api/share'
 import { ApiError } from '@/lib/http'
@@ -70,6 +70,127 @@ export default function FormFiller({
   )
 }
 
+/** 图片字段: 调用相机/相册 + 可选烧录时间/定位水印(防作假) */
+function ImageUploadField({
+  field,
+  value,
+  onChange,
+}: {
+  field: FormField
+  value: string
+  onChange: (v: string) => void
+}) {
+  const [busy, setBusy] = useState(false)
+  const inputRef = useRef<HTMLInputElement | null>(null)
+  const watermark = field.watermark !== false
+  return (
+    <div className="space-y-2">
+      <input
+        ref={inputRef}
+        type="file"
+        accept="image/*"
+        capture={watermark ? 'environment' : undefined}
+        className="hidden"
+        onChange={(e) => {
+          const f = e.target.files?.[0]
+          e.target.value = ''
+          if (f) handleImage(f)
+        }}
+      />
+      <Button
+        type="button"
+        variant="outline"
+        size="sm"
+        disabled={busy}
+        onClick={() => inputRef.current?.click()}
+      >
+        {busy ? '处理中…' : value ? '重新拍摄/选择' : watermark ? '拍照上传(自动加时间地点水印)' : '选择图片'}
+      </Button>
+      {value && <img src={value} alt="" className="max-h-48 w-full rounded-lg border object-contain" />}
+
+      {busy && <p className="text-xs text-muted-foreground">正在处理图片并生成水印…</p>}
+    </div>
+  )
+
+  async function handleImage(file: File) {
+    setBusy(true)
+    try {
+      const coords = watermark ? await getCoords().catch(() => null) : null
+      const dataUrl = await watermarkImage(file, watermark, coords)
+      onChange(dataUrl)
+    } catch {
+      toast.error('图片处理失败,请重试')
+    } finally {
+      setBusy(false)
+    }
+  }
+}
+
+/** 获取定位(2.5s 超时/拒绝授权则跳过) */
+function getCoords(): Promise<{ lat: number; lng: number }> {
+  return new Promise((resolve, reject) => {
+    if (!navigator.geolocation) return reject(new Error('no geo'))
+    const timer = setTimeout(() => reject(new Error('timeout')), 2500)
+    navigator.geolocation.getCurrentPosition(
+      (pos) => {
+        clearTimeout(timer)
+        resolve({ lat: pos.coords.latitude, lng: pos.coords.longitude })
+      },
+      () => {
+        clearTimeout(timer)
+        reject(new Error('denied'))
+      },
+      { timeout: 2000 },
+    )
+  })
+}
+
+/** 压缩 + 烧录水印(时间 + 经纬度), 返回 dataURL */
+async function watermarkImage(
+  file: File,
+  withWatermark: boolean,
+  coords: { lat: number; lng: number } | null,
+): Promise<string> {
+  const dataUrl = await new Promise<string>((res, rej) => {
+    const r = new FileReader()
+    r.onload = () => res(r.result as string)
+    r.onerror = rej
+    r.readAsDataURL(file)
+  })
+  const img = await new Promise<HTMLImageElement>((res, rej) => {
+    const im = new Image()
+    im.onload = () => res(im)
+    im.onerror = rej
+    im.src = dataUrl
+  })
+  const maxW = 1080
+  const scale = Math.min(1, maxW / img.width)
+  const w = Math.round(img.width * scale)
+  const h = Math.round(img.height * scale)
+  const canvas = document.createElement('canvas')
+  canvas.width = w
+  canvas.height = h
+  const ctx = canvas.getContext('2d')!
+  ctx.drawImage(img, 0, 0, w, h)
+
+  if (withWatermark) {
+    const time = new Date().toLocaleString('zh-CN', { hour12: false })
+    const loc = coords
+      ? `${coords.lat >= 0 ? 'N' : 'S'}${Math.abs(coords.lat).toFixed(4)}° ${coords.lng >= 0 ? 'E' : 'W'}${Math.abs(coords.lng).toFixed(4)}°`
+      : '位置未授权'
+    const fs = Math.max(12, Math.round(w / 28))
+    const barH = fs * 2.6
+    ctx.fillStyle = 'rgba(0,0,0,0.55)'
+    ctx.fillRect(0, h - barH, w, barH)
+    ctx.fillStyle = '#ffffff'
+    ctx.font = `${fs}px sans-serif`
+    ctx.textBaseline = 'middle'
+    ctx.fillText(time, fs * 0.6, h - barH / 2 - fs * 0.55)
+    ctx.fillText(loc, fs * 0.6, h - barH / 2 + fs * 0.55)
+  }
+  return canvas.toDataURL('image/jpeg', 0.85)
+}
+
 function FieldInput({
   field,
   value,
@@ -130,6 +251,7 @@ function FieldInput({
     case 'signature':
       return <SignaturePad onChange={onChange} />
     case 'image':
+      return <ImageUploadField field={field} value={value} onChange={onChange} />
     case 'file':
       return <p className="text-xs text-muted-foreground">该字段类型暂不支持在线填写</p>
     case 'text':

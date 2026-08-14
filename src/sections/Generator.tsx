@@ -28,6 +28,7 @@ import { ApiError } from '@/lib/http'
 import StylePresets from '@/components/StylePresets'
 import FormDesigner from '@/components/FormDesigner'
 import BlockEditor from '@/components/BlockEditor'
+import { INDUSTRY_TEMPLATES, type IndustryTemplate } from '@/lib/templates'
 import {
   CONTENT_TYPE_LABELS, DEFAULT_CONTENT, DEFAULT_STYLE,
   type Block, type ContentState, type ContentType, type FormDefinition, type HistoryItem, type PageContent, type StylePreset, type StyleState,
@@ -78,6 +79,14 @@ function loadHistory(): HistoryItem[] {
   }
 }
 
+/** unix 秒 → datetime-local 输入框值 */
+function toLocalInput(unix: number | null): string {
+  if (!unix) return ''
+  const d = new Date(unix * 1000)
+  const pad = (n: number) => String(n).padStart(2, '0')
+  return `${d.getFullYear()}-${pad(d.getMonth() + 1)}-${pad(d.getDate())}T${pad(d.getHours())}:${pad(d.getMinutes())}`
+}
+
 function makeQR(style: StyleState, data: string): QRCodeStyling {
   return new QRCodeStyling({
     width: style.size,
@@ -126,6 +135,12 @@ export default function Generator() {
   const [editingId, setEditingId] = useState<string | null>(null)
   const [formDef, setFormDef] = useState<FormDefinition>({ fields: [] })
   const [pageBlocks, setPageBlocks] = useState<Block[]>([])
+  // 高级设置(密码/过期/上限/webhook)
+  const [accessPass, setAccessPass] = useState('')
+  const [passDirty, setPassDirty] = useState(false)
+  const [expireAt, setExpireAt] = useState('') // datetime-local 字符串
+  const [scanLimit, setScanLimit] = useState('')
+  const [webhookUrl, setWebhookUrl] = useState('')
   const [savedShareCode, setSavedShareCode] = useState<string | null>(null)
   const [fileMeta, setFileMeta] = useState<{ fileUrl: string; fileName: string; fileSize: number } | null>(null)
   const [saving, setSaving] = useState(false)
@@ -154,6 +169,12 @@ export default function Generator() {
       if (rec.type === 'file' && rec.fileUrl) {
         setFileMeta({ fileUrl: rec.fileUrl, fileName: rec.fileName ?? '', fileSize: rec.fileSize ?? 0 })
       }
+      // 高级设置回填(密码不回显, 留空=不修改)
+      setPassDirty(false)
+      setAccessPass('')
+      setExpireAt(toLocalInput(rec.expireAt ?? null))
+      setScanLimit(rec.scanLimit != null ? String(rec.scanLimit) : '')
+      setWebhookUrl(rec.webhookUrl ?? '')
       toast.info(`正在编辑:${rec.title || CONTENT_TYPE_LABELS[rec.type]}`)
     } catch {
       /* ignore */
@@ -316,6 +337,26 @@ export default function Generator() {
     }
   }
 
+  // 高级设置字段(保存时随活码提交)
+  const advancedFields = () => ({
+    ...(passDirty ? { accessPass: accessPass.trim() || null } : {}),
+    expireAt: expireAt ? Math.floor(new Date(expireAt).getTime() / 1000) : null,
+    scanLimit: scanLimit ? Number(scanLimit) : null,
+    webhookUrl: webhookUrl.trim() || null,
+  })
+
+  // 行业模板一键套用
+  const applyTemplate = (t: IndustryTemplate) => {
+    patchContent('type', t.type)
+    if (t.formDef) setFormDef(t.formDef)
+    if (t.blocks) setPageBlocks(t.blocks)
+    if (t.style) setStyle((s) => ({ ...s, ...t.style }))
+    setEditingId(null)
+    setSavedShareCode(null)
+    setFileMeta(null)
+    toast.success(`已套用模板「${t.name}」, 可继续修改`)
+  }
+
   // file 类型:上传文件 → 自动创建/更新活码
   const handleFileUpload = async (file: File) => {
     if (!user) {
@@ -328,12 +369,12 @@ export default function Generator() {
       let shareCode: string
       if (editingId) {
         const { code } = await updateCode(editingId, {
-          type: 'file', fileUrl: up.fileUrl, fileName: up.fileName, fileSize: up.fileSize,
+          type: 'file', fileUrl: up.fileUrl, fileName: up.fileName, fileSize: up.fileSize, ...advancedFields(),
         })
         shareCode = code.shareCode
       } else {
         const { code } = await createCode({
-          type: 'file', fileUrl: up.fileUrl, fileName: up.fileName, fileSize: up.fileSize, content, style,
+          type: 'file', fileUrl: up.fileUrl, fileName: up.fileName, fileSize: up.fileSize, content, style, ...advancedFields(),
         })
         setEditingId(code.id)
         shareCode = code.shareCode
@@ -373,10 +414,10 @@ export default function Generator() {
     try {
       setSaving(true)
       const body = isForm
-        ? { type: 'form' as const, content: formDef as unknown as ContentState, style }
+        ? { type: 'form' as const, content: formDef as unknown as ContentState, style, ...advancedFields() }
         : isPage
-        ? { type: 'page' as const, content: { blocks: pageBlocks } as unknown as ContentState, style }
-        : { type: content.type, content, style }
+        ? { type: 'page' as const, content: { blocks: pageBlocks } as unknown as ContentState, style, ...advancedFields() }
+        : { type: content.type, content, style, ...advancedFields() }
       let shareCode: string
       if (editingId) {
         const { code } = await updateCode(editingId, body)
@@ -634,6 +675,29 @@ export default function Generator() {
     <div className="grid min-w-0 gap-6 lg:grid-cols-[1fr_380px]">
       {/* 左侧：内容 + 美化 */}
       <div className="min-w-0 space-y-6">
+        {/* 模板市场 */}
+        <Card>
+          <CardHeader className="pb-4">
+            <CardTitle className="text-base">⚡ 行业模板(一键套用)</CardTitle>
+          </CardHeader>
+          <CardContent>
+            <div className="grid grid-cols-2 gap-2 sm:grid-cols-4">
+              {INDUSTRY_TEMPLATES.map((t) => (
+                <button
+                  key={t.id}
+                  type="button"
+                  onClick={() => applyTemplate(t)}
+                  className="rounded-lg border p-3 text-left transition hover:border-emerald-500 hover:shadow-sm"
+                >
+                  <span className="text-xl">{t.icon}</span>
+                  <p className="mt-1 text-sm font-medium">{t.name}</p>
+                  <p className="mt-0.5 text-[11px] leading-tight text-muted-foreground">{t.desc}</p>
+                </button>
+              ))}
+            </div>
+          </CardContent>
+        </Card>
+
         <Card>
           <CardHeader className="pb-4">
             <CardTitle className="text-base">1. 选择内容类型</CardTitle>
@@ -774,6 +838,63 @@ export default function Generator() {
                   </div>
                 </div>
               )}
+            </div>
+          </CardContent>
+        </Card>
+
+        {/* 高级设置(密码/过期/上限/webhook) */}
+        <Card>
+          <CardHeader className="pb-4">
+            <CardTitle className="text-base">高级设置(可选)</CardTitle>
+          </CardHeader>
+          <CardContent className="space-y-4">
+            <div className="grid gap-4 sm:grid-cols-3">
+              <div className="space-y-1.5">
+                <Label className="text-xs text-muted-foreground">访问密码(扫码先输密码)</Label>
+                <div className="flex gap-2">
+                  <Input
+                    type="password"
+                    placeholder={passDirty ? '留空则清除密码' : '不设置'}
+                    value={accessPass}
+                    onChange={(e) => { setAccessPass(e.target.value); setPassDirty(true) }}
+                    className="h-9"
+                  />
+                  {passDirty && (
+                    <Button type="button" size="sm" variant="ghost" className="h-9 px-2 text-xs" onClick={() => { setAccessPass(''); setPassDirty(false) }}>
+                      撤销
+                    </Button>
+                  )}
+                </div>
+              </div>
+              <div className="space-y-1.5">
+                <Label className="text-xs text-muted-foreground">过期时间(到期失效)</Label>
+                <Input
+                  type="datetime-local"
+                  value={expireAt}
+                  onChange={(e) => setExpireAt(e.target.value)}
+                  className="h-9"
+                />
+              </div>
+              <div className="space-y-1.5">
+                <Label className="text-xs text-muted-foreground">扫码上限(次)</Label>
+                <Input
+                  type="number"
+                  min={1}
+                  placeholder="不限"
+                  value={scanLimit}
+                  onChange={(e) => setScanLimit(e.target.value)}
+                  className="h-9"
+                />
+              </div>
+            </div>
+            <div className="space-y-1.5">
+              <Label className="text-xs text-muted-foreground">Webhook 回调(表单提交时 POST 通知第三方)</Label>
+              <Input
+                placeholder="https://your-service.com/hook (选填)"
+                value={webhookUrl}
+                onChange={(e) => setWebhookUrl(e.target.value)}
+                className="h-9"
+              />
             </div>
           </CardContent>
         </Card>

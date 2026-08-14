@@ -1,9 +1,10 @@
 import { useEffect, useMemo, useRef, useState } from 'react'
 import { useNavigate } from 'react-router'
 import QRCodeStyling from 'qr-code-styling'
-import { Copy, Trash2, Pencil, ExternalLink, BarChart3, ListChecks, QrCode as QrIcon } from 'lucide-react'
+import { Copy, Trash2, Pencil, ExternalLink, BarChart3, ListChecks, QrCode as QrIcon, UserPlus, KeyRound, X } from 'lucide-react'
 import { toast } from 'sonner'
-import { listCodes, deleteCode, type QrRecord } from '@/api/codes'
+import { listCodes, deleteCode, listCollaborators, addCollaborator, removeCollaborator, type QrRecord, type Collaborator } from '@/api/codes'
+import { getApiKey } from '@/api/auth'
 import { getShareUrl } from '@/lib/share'
 import { ApiError } from '@/lib/http'
 import { useAuth } from '@/context/AuthContext'
@@ -14,6 +15,8 @@ import CodeStatsDialog from '@/components/CodeStatsDialog'
 import RecordsDialog from '@/components/RecordsDialog'
 import { Card, CardContent } from '@/components/ui/card'
 import { Button } from '@/components/ui/button'
+import { Input } from '@/components/ui/input'
+import { Dialog, DialogContent, DialogHeader, DialogTitle } from '@/components/ui/dialog'
 
 function QRThumb({ value }: { value: string }) {
   const ref = useRef<HTMLDivElement>(null)
@@ -36,6 +39,8 @@ export default function Dashboard() {
   const [statsId, setStatsId] = useState<string | null>(null)
   const [recordsId, setRecordsId] = useState<string | null>(null)
   const [recordsFields, setRecordsFields] = useState<FormField[]>([])
+  const [collabId, setCollabId] = useState<string | null>(null)
+  const [apiOpen, setApiOpen] = useState(false)
 
   useEffect(() => {
     listCodes()
@@ -101,9 +106,14 @@ export default function Dashboard() {
             我的码
             <span className="ml-2 text-sm font-normal text-muted-foreground">{user?.name}</span>
           </h1>
-          <Button onClick={() => navigate('/')} className="bg-emerald-600 hover:bg-emerald-700">
-            <QrIcon className="mr-1.5 h-4 w-4" /> 新建二维码
-          </Button>
+          <div className="flex items-center gap-2">
+            <Button onClick={() => navigate('/')} className="bg-emerald-600 hover:bg-emerald-700">
+              <QrIcon className="mr-1.5 h-4 w-4" /> 新建二维码
+            </Button>
+            <Button variant="outline" onClick={() => setApiOpen(true)}>
+              <KeyRound className="mr-1.5 h-4 w-4" /> API
+            </Button>
+          </div>
         </div>
 
         {loading ? (
@@ -188,9 +198,18 @@ export default function Dashboard() {
                         <ListChecks className="mr-1 h-3.5 w-3.5" /> 记录
                       </Button>
                     )}
-                    <Button size="sm" variant="outline" className="text-destructive" onClick={() => onDelete(c)}>
-                      <Trash2 className="h-3.5 w-3.5" />
-                    </Button>
+                    {c.isOwner !== false && (
+                      <Button size="sm" variant="outline" onClick={() => setCollabId(c.id)}>
+                        <UserPlus className="mr-1 h-3.5 w-3.5" /> 协作
+                      </Button>
+                    )}
+                    {c.isOwner !== false ? (
+                      <Button size="sm" variant="outline" className="text-destructive" onClick={() => onDelete(c)}>
+                        <Trash2 className="h-3.5 w-3.5" />
+                      </Button>
+                    ) : (
+                      <span className="self-center text-[10px] text-muted-foreground">共享码</span>
+                    )}
                   </div>
                 </CardContent>
               </Card>
@@ -201,7 +220,142 @@ export default function Dashboard() {
       </main>
       <CodeStatsDialog codeId={statsId || ''} open={!!statsId} onOpenChange={(v) => !v && setStatsId(null)} />
       <RecordsDialog codeId={recordsId || ''} fields={recordsFields} open={!!recordsId} onOpenChange={(v) => !v && setRecordsId(null)} />
+      <CollabDialog codeId={collabId || ''} open={!!collabId} onOpenChange={(v) => !v && setCollabId(null)} />
+      <ApiKeyDialog open={apiOpen} onOpenChange={setApiOpen} />
       <Footer />
     </div>
+  )
+}
+
+/** 协作者管理(仅属主) */
+function CollabDialog({ codeId, open, onOpenChange }: { codeId: string; open: boolean; onOpenChange: (v: boolean) => void }) {
+  const [list, setList] = useState<Collaborator[]>([])
+  const [email, setEmail] = useState('')
+  const [busy, setBusy] = useState(false)
+
+  const load = () => {
+    if (!codeId) return
+    listCollaborators(codeId).then(({ collaborators }) => setList(collaborators)).catch(() => {})
+  }
+  useEffect(() => {
+    if (open) { setEmail(''); load() }
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [open, codeId])
+
+  const onAdd = async () => {
+    if (!email.trim()) return
+    setBusy(true)
+    try {
+      await addCollaborator(codeId, email.trim())
+      toast.success('已添加协作者')
+      setEmail('')
+      load()
+    } catch (e) {
+      toast.error(e instanceof ApiError ? e.message : '添加失败')
+    } finally {
+      setBusy(false)
+    }
+  }
+
+  const onRemove = async (uid: string) => {
+    try {
+      await removeCollaborator(codeId, uid)
+      load()
+    } catch (e) {
+      toast.error(e instanceof ApiError ? e.message : '移除失败')
+    }
+  }
+
+  return (
+    <Dialog open={open} onOpenChange={onOpenChange}>
+      <DialogContent className="max-w-md">
+        <DialogHeader>
+          <DialogTitle>协作管理</DialogTitle>
+        </DialogHeader>
+        <div className="space-y-3">
+          <div className="flex gap-2">
+            <Input placeholder="协作者邮箱(需已注册)" value={email} onChange={(e) => setEmail(e.target.value)} />
+            <Button size="sm" onClick={onAdd} disabled={busy || !email.trim()} className="bg-emerald-600 hover:bg-emerald-700">
+              添加
+            </Button>
+          </div>
+          {list.length === 0 ? (
+            <p className="py-4 text-center text-sm text-muted-foreground">暂无协作者</p>
+          ) : (
+            <div className="space-y-2">
+              {list.map((c) => (
+                <div key={c.id} className="flex items-center justify-between rounded-lg border p-2.5 text-sm">
+                  <div className="min-w-0">
+                    <p className="truncate font-medium">{c.name}</p>
+                    <p className="truncate text-xs text-muted-foreground">{c.email}</p>
+                  </div>
+                  <Button size="sm" variant="ghost" className="text-destructive" onClick={() => onRemove(c.id)}>
+                    <X className="h-3.5 w-3.5" />
+                  </Button>
+                </div>
+              ))}
+            </div>
+          )}
+          <p className="text-xs text-muted-foreground">协作者可在自己的「我的码」中查看并编辑此码,不能删除。</p>
+        </div>
+      </DialogContent>
+    </Dialog>
+  )
+}
+
+/** API Key 管理(开放API) */
+function ApiKeyDialog({ open, onOpenChange }: { open: boolean; onOpenChange: (v: boolean) => void }) {
+  const [key, setKey] = useState('')
+  const [busy, setBusy] = useState(false)
+
+  useEffect(() => {
+    if (open && !key) {
+      getApiKey().then(({ apiKey }) => setKey(apiKey)).catch(() => {})
+    }
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [open])
+
+  const onRegen = async () => {
+    if (!window.confirm('重新生成后旧 Key 立即失效,确定?')) return
+    setBusy(true)
+    try {
+      const { apiKey } = await getApiKey(true)
+      setKey(apiKey)
+      toast.success('已重新生成')
+    } catch {
+      toast.error('生成失败')
+    } finally {
+      setBusy(false)
+    }
+  }
+
+  return (
+    <Dialog open={open} onOpenChange={onOpenChange}>
+      <DialogContent className="max-w-lg">
+        <DialogHeader>
+          <DialogTitle>开放 API</DialogTitle>
+        </DialogHeader>
+        <div className="space-y-3 text-sm">
+          <div className="flex items-center gap-2">
+            <code className="min-w-0 flex-1 truncate rounded bg-muted px-2 py-1.5 font-mono text-xs">{key || '生成中…'}</code>
+            <Button size="sm" variant="outline" onClick={() => key && navigator.clipboard.writeText(key)}>复制</Button>
+            <Button size="sm" variant="outline" disabled={busy} onClick={onRegen}>重新生成</Button>
+          </div>
+          <div className="rounded-lg bg-muted/50 p-3">
+            <p className="mb-1.5 font-medium">调用示例(生码):</p>
+            <pre className="overflow-x-auto text-xs leading-relaxed">{`curl -X POST https://qr.5945.top/api/open/codes \\
+  -H "X-API-Key: ${key || 'YOUR_KEY'}" \\
+  -H "Content-Type: application/json" \\
+  -d '{"type":"url","title":"示例","content":{"type":"url","url":"https://example.com"}}'`}</pre>
+          </div>
+          <ul className="list-disc space-y-1 pl-4 text-xs text-muted-foreground">
+            <li>POST /api/open/codes — 创建活码</li>
+            <li>GET /api/open/codes — 列出我的码</li>
+            <li>GET /api/open/codes/:id/stats — 单码统计</li>
+            <li>表单码可配 Webhook,新提交自动 POST 到你的地址</li>
+          </ul>
+        </div>
+      </DialogContent>
+    </Dialog>
   )
 }

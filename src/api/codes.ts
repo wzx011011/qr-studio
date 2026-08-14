@@ -15,6 +15,11 @@ export interface QrRecord {
   scanCount: number
   batchId: string | null
   serialNo: number | null
+  hasPass: boolean
+  expireAt: number | null
+  scanLimit: number | null
+  webhookUrl: string | null
+  isOwner?: boolean
   createdAt: number
   updatedAt: number
 }
@@ -27,6 +32,10 @@ export interface CreateCodeInput {
   fileUrl?: string
   fileName?: string
   fileSize?: number
+  accessPass?: string | null
+  expireAt?: number | null
+  scanLimit?: number | null
+  webhookUrl?: string | null
 }
 
 export async function listCodes() {
@@ -85,6 +94,7 @@ export interface StatsData {
   total: number
   daily: { d: string; c: number }[]
   device: { mobile: number; pc: number }
+  cities: { city: string; c: number }[]
 }
 
 export async function getStats(id: string) {
@@ -110,4 +120,26 @@ export async function exportRecordsCsv(id: string): Promise<Blob> {
   })
   if (!res.ok) throw new Error('导出失败')
   return res.blob()
+}
+
+// ==== 协作者(多人协作) ====
+export interface Collaborator {
+  id: string
+  email: string
+  name: string
+}
+
+export async function listCollaborators(id: string) {
+  return http<{ collaborators: Collaborator[] }>(`/api/codes/${id}/collaborators`)
+}
+
+export async function addCollaborator(id: string, email: string) {
+  return http<{ ok: boolean }>(`/api/codes/${id}/collaborators`, {
+    method: 'POST',
+    body: JSON.stringify({ email }),
+  })
+}
+
+export async function removeCollaborator(id: string, uid: string) {
+  return http<{ ok: boolean }>(`/api/codes/${id}/collaborators/${uid}`, { method: 'DELETE' })
 }

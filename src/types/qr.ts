@@ -122,6 +122,8 @@ export interface FormField {
   required?: boolean
   placeholder?: string
   options?: string[]
+  /** 图片字段: 烧录时间/定位水印(防作假, 默认开) */
+  watermark?: boolean
 }
 
 /** 表单码的内容定义(存入 qr_codes.content) */

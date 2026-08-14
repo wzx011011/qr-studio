@@ -6,6 +6,7 @@ import { sendNotifyMail, mailEnabled } from '../lib/mail'
 
 export const shareRoutes: FastifyPluginAsync = async (app) => {
   // 公开:获取码内容(扫码落地页数据)
+  // 密码保护/已过期/达上限时不返回 content,由相应解锁/提示页处理
   app.get<{ Params: { code: string } }>('/:code', async (req, reply) => {
     const row = db
       .prepare(
@@ -15,6 +16,57 @@ export const shareRoutes: FastifyPluginAsync = async (app) => {
       )
       .get(req.params.code) as unknown as (QrCode & { ownerPlan: string; ownerBrandName: string | null }) | undefined
     if (!row) return reply.code(404).send({ error: '码不存在或已删除' })
+
+    const now = Math.floor(Date.now() / 1000)
+    const expired = row.expireAt != null && now > row.expireAt
+    const limitReached = row.scanLimit != null && row.scanCount >= row.scanLimit
+    const locked = !!row.accessPass
+
+    const base = {
+      type: row.type,
+      title: row.title,
+      fileUrl: row.fileUrl,
+      fileName: row.fileName,
+      fileSize: row.fileSize,
+      scanCount: row.scanCount,
+      ownerPlan: row.ownerPlan,
+      brandName: row.ownerBrandName,
+      hasPass: locked,
+      expireAt: row.expireAt,
+      scanLimit: row.scanLimit,
+      expired,
+      limitReached,
+    }
+    if (expired || limitReached || locked) return { code: base }
+    return {
+      code: {
+        ...base,
+        content: row.content ? JSON.parse(row.content) : null,
+        style: row.style ? JSON.parse(row.style) : null,
+      },
+    }
+  })
+
+  // 公开:密码解锁 → 返回完整内容
+  app.post<{ Params: { code: string } }>('/:code/unlock', async (req, reply) => {
+    const row = db
+      .prepare(
+        `SELECT q.*, u.plan AS ownerPlan, u.brandName AS ownerBrandName
+         FROM qr_codes q JOIN users u ON u.id = q.ownerUserId
+         WHERE q.shareCode = ?`,
+      )
+      .get(req.params.code) as unknown as (QrCode & { ownerPlan: string; ownerBrandName: string | null }) | undefined
+    if (!row) return reply.code(404).send({ error: '码不存在或已删除' })
+    if (!row.accessPass) return reply.code(400).send({ error: '该码无需密码' })
+
+    const { pass } = (req.body ?? {}) as { pass?: string }
+    if (!pass || pass !== row.accessPass) return reply.code(401).send({ error: '密码错误' })
+
+    const now = Math.floor(Date.now() / 1000)
+    const expired = row.expireAt != null && now > row.expireAt
+    const limitReached = row.scanLimit != null && row.scanCount >= row.scanLimit
+    if (expired) return reply.code(410).send({ error: '该码已过期' })
+    if (limitReached) return reply.code(429).send({ error: '该码已达扫码上限' })
 
     return {
       code: {
@@ -28,36 +80,62 @@ export const shareRoutes: FastifyPluginAsync = async (app) => {
         scanCount: row.scanCount,
         ownerPlan: row.ownerPlan,
         brandName: row.ownerBrandName,
+        hasPass: true,
+        expireAt: row.expireAt,
+        scanLimit: row.scanLimit,
+        expired: false,
+        limitReached: false,
       },
     }
   })
 
-  // 公开:记录一次扫码访问(落地页打开时调用)
+  // 公开:记录一次扫码访问(落地页打开时调用); 达上限则不再累计
   app.post<{ Params: { code: string } }>('/:code/scan', async (req, reply) => {
-    const row = db.prepare('SELECT id FROM qr_codes WHERE shareCode = ?').get(req.params.code) as unknown as
-      | { id: string }
+    const row = db
+      .prepare('SELECT id, scanCount, scanLimit FROM qr_codes WHERE shareCode = ?')
+      .get(req.params.code) as unknown as
+      | { id: string; scanCount: number; scanLimit: number | null }
       | undefined
     if (!row) return reply.code(404).send({ error: '码不存在' })
+    if (row.scanLimit != null && row.scanCount >= row.scanLimit) {
+      return { scanCount: row.scanCount, limited: true }
+    }
 
-    // 记录扫码详情(用于统计趋势/设备),同时累计 scanCount
+    const scanId = generateId()
+    const ip = req.ip || null
     db.prepare('INSERT INTO scans (id, codeId, ua, ip) VALUES (?, ?, ?, ?)').run(
-      generateId(),
+      scanId,
       row.id,
       (req.headers['user-agent'] as string) || null,
-      req.ip || null,
+      ip,
     )
     db.prepare('UPDATE qr_codes SET scanCount = scanCount + 1 WHERE id = ?').run(row.id)
     const u = db.prepare('SELECT scanCount FROM qr_codes WHERE id = ?').get(row.id) as unknown as
       | { scanCount: number }
       | undefined
+
+    // 异步解析扫码城市(公网IP; 失败忽略, 不影响响应)
+    if (ip && !/^(127\.|10\.|192\.168\.|172\.(1[6-9]|2\d|3[01])\.|::1|fe80)/i.test(ip)) {
+      fetch(`http://ip-api.com/json/${ip}?fields=status,city&lang=zh-CN`, { signal: AbortSignal.timeout(3000) })
+        .then((r) => r.json() as Promise<{ status: string; city?: string }>)
+        .then((j) => {
+          if (j.status === 'success' && j.city) {
+            db.prepare('UPDATE scans SET city = ? WHERE id = ?').run(j.city, scanId)
+          }
+        })
+        .catch(() => {})
+    }
+
     return { scanCount: u?.scanCount ?? 0 }
   })
 
   // 公开:表单提交(仅 form 类型码)
   app.post<{ Params: { code: string } }>('/:code/submit', async (req, reply) => {
     const row = db
-      .prepare('SELECT id, type, content FROM qr_codes WHERE shareCode = ?')
-      .get(req.params.code) as unknown as { id: string; type: string; content: string | null } | undefined
+      .prepare('SELECT id, type, content, webhookUrl FROM qr_codes WHERE shareCode = ?')
+      .get(req.params.code) as unknown as
+      | { id: string; type: string; content: string | null; webhookUrl: string | null }
+      | undefined
     if (!row) return reply.code(404).send({ error: '码不存在或已删除' })
     if (row.type !== 'form') return reply.code(400).send({ error: '该码不支持表单提交' })
 
@@ -101,6 +179,22 @@ export const shareRoutes: FastifyPluginAsync = async (app) => {
       } catch {
         /* 通知失败不影响提交 */
       }
+    }
+
+    // webhook 回调(开放API的一部分; 异步触发, 失败忽略)
+    if (row.webhookUrl) {
+      fetch(row.webhookUrl, {
+        method: 'POST',
+        headers: { 'content-type': 'application/json' },
+        body: JSON.stringify({
+          event: 'form_submit',
+          codeId: row.id,
+          shareCode: req.params.code,
+          data,
+          at: Math.floor(Date.now() / 1000),
+        }),
+        signal: AbortSignal.timeout(5000),
+      }).catch(() => {})
     }
 
     return { ok: true }

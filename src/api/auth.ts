@@ -25,3 +25,11 @@ export async function login(v: { email: string; password: string }) {
 export async function fetchMe() {
   return http<{ user: AuthUser }>('/api/auth/me')
 }
+
+/** 获取/生成 API Key(regenerate=true 重置) */
+export async function getApiKey(regenerate = false) {
+  return http<{ apiKey: string }>('/api/auth/apikey', {
+    method: 'POST',
+    body: JSON.stringify({ regenerate }),
+  })
+}

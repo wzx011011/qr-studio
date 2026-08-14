@@ -128,12 +128,23 @@ export default function RecordsDialog({
                     {new Date(r.createdAt * 1000).toLocaleString()}
                   </p>
                   <dl className="space-y-0.5">
-                    {Object.entries(r.data).map(([k, v]) => (
-                      <div key={k} className="flex gap-2">
-                        <dt className="shrink-0 text-muted-foreground">{labelOf(k)}:</dt>
-                        <dd className="min-w-0 break-all">{renderValue(v)}</dd>
-                      </div>
-                    ))}
+                    {Object.entries(r.data).map(([k, v]) => {
+                      const ft = fields.find((f) => f.id === k)?.type
+                      const s = String(v)
+                      const isPhoto = s.startsWith('data:image') && ft === 'image'
+                      return (
+                        <div key={k} className="flex gap-2">
+                          <dt className="shrink-0 text-muted-foreground">{labelOf(k)}:</dt>
+                          <dd className="min-w-0 break-all">
+                            {isPhoto ? (
+                              <img src={s} alt="" className="max-h-32 rounded-lg border" />
+                            ) : (
+                              renderValue(v)
+                            )}
+                          </dd>
+                        </div>
+                      )
+                    })}
                   </dl>
                 </div>
               ))}

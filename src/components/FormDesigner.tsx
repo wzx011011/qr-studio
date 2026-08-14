@@ -91,9 +91,21 @@ export default function FormDesigner({
               className="text-sm"
             />
           )}
-          <div className="flex items-center gap-2">
-            <Switch id={`req-${f.id}`} checked={!!f.required} onCheckedChange={(v) => patch(f.id, { required: v })} />
-            <Label htmlFor={`req-${f.id}`} className="cursor-pointer text-sm font-normal">必填</Label>
+          <div className="flex items-center gap-4">
+            <div className="flex items-center gap-2">
+              <Switch id={`req-${f.id}`} checked={!!f.required} onCheckedChange={(v) => patch(f.id, { required: v })} />
+              <Label htmlFor={`req-${f.id}`} className="cursor-pointer text-sm font-normal">必填</Label>
+            </div>
+            {f.type === 'image' && (
+              <div className="flex items-center gap-2">
+                <Switch
+                  id={`wm-${f.id}`}
+                  checked={f.watermark !== false}
+                  onCheckedChange={(v) => patch(f.id, { watermark: v })}
+                />
+                <Label htmlFor={`wm-${f.id}`} className="cursor-pointer text-sm font-normal">时间地点水印(防作假)</Label>
+              </div>
+            )}
           </div>
         </div>
       ))}

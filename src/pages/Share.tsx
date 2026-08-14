@@ -1,9 +1,9 @@
 import { useEffect, useState } from 'react'
 import { useParams } from 'react-router'
 import {
-  ExternalLink, Download, FileText, Wifi, Phone, Mail, MessageSquare, ContactRound,
+  ExternalLink, Download, FileText, Wifi, Phone, Mail, MessageSquare, ContactRound, Lock,
 } from 'lucide-react'
-import { getShare, recordScan, type ShareData } from '@/api/share'
+import { getShare, recordScan, unlockShare, type ShareData } from '@/api/share'
 import { ApiError } from '@/lib/http'
 import { formatFileSize } from '@/lib/share'
 import { buildPayload } from '@/lib/qr-payload'
@@ -11,19 +11,25 @@ import FormFiller from '@/components/FormFiller'
 import type { Block, FormDefinition, PageContent } from '@/types/qr'
 import { Card, CardContent } from '@/components/ui/card'
 import { Button } from '@/components/ui/button'
+import { Input } from '@/components/ui/input'
 
 export default function Share() {
   const { code } = useParams<{ code: string }>()
   const [data, setData] = useState<ShareData | null>(null)
   const [err, setErr] = useState('')
+  const [pass, setPass] = useState('')
+  const [unlockErr, setUnlockErr] = useState('')
+  const [unlocking, setUnlocking] = useState(false)
 
   useEffect(() => {
     if (!code) return
     getShare(code)
       .then(({ code: c }) => {
         setData(c)
-        // 记录一次扫码访问(失败不影响展示)
-        recordScan(code).catch(() => {})
+        // 密码保护/过期/达上限时不计扫码; 正常浏览才记录
+        if (!c.hasPass && !c.expired && !c.limitReached) {
+          recordScan(code).catch(() => {})
+        }
       })
       .catch((e) => setErr(e instanceof ApiError ? e.message : '加载失败'))
   }, [code])
@@ -33,6 +39,52 @@ export default function Share() {
   }
   if (!data) {
     return <Centered>加载中…</Centered>
+  }
+
+  if (data.expired) {
+    return <Centered>⏰ 该二维码已过期，请联系发布方获取新码</Centered>
+  }
+  if (data.limitReached) {
+    return <Centered>🏁 该二维码的扫码次数已达上限（{data.scanLimit} 次）</Centered>
+  }
+  if (data.hasPass) {
+    const handleUnlock = async () => {
+      if (!code) return
+      setUnlockErr('')
+      setUnlocking(true)
+      try {
+        const { code: c } = await unlockShare(code, pass)
+        setData(c)
+        recordScan(code).catch(() => {})
+      } catch (e) {
+        setUnlockErr(e instanceof ApiError ? e.message : '解锁失败')
+      } finally {
+        setUnlocking(false)
+      }
+    }
+    return (
+      <div className="min-h-screen bg-muted/30">
+        <div className="mx-auto max-w-sm space-y-4 px-4 py-20">
+          <Card>
+            <CardContent className="space-y-4 p-6 text-center">
+              <Lock className="mx-auto h-10 w-10 text-emerald-600" />
+              <p className="font-medium">该内容已加密保护</p>
+              <Input
+                type="password"
+                placeholder="请输入访问密码"
+                value={pass}
+                onChange={(e) => setPass(e.target.value)}
+                onKeyDown={(e) => e.key === 'Enter' && handleUnlock()}
+              />
+              {unlockErr && <p className="text-sm text-destructive">{unlockErr}</p>}
+              <Button className="w-full bg-emerald-600 hover:bg-emerald-700" onClick={handleUnlock} disabled={unlocking || !pass}>
+                {unlocking ? '解锁中…' : '解锁查看'}
+              </Button>
+            </CardContent>
+          </Card>
+        </div>
+      </div>
+    )
   }
 
   return (
