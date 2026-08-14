@@ -20,8 +20,10 @@ function wxLogin() {
           })
           .catch(reject)
       },
-      fail() {
-        reject({ message: '微信登录调用失败' })
+      fail(err) {
+        const errMsg = (err && err.errMsg) || '未知错误'
+        console.error('[auth] wx.login failed', errMsg)
+        reject({ message: '微信登录调用失败: ' + errMsg, errMsg })
       },
     })
   })

@@ -1,16 +1,20 @@
-<view class="container">
-  <view class="card scan-hero">
-    <view class="hero-title">扫一扫识别</view>
-    <view class="muted">支持二维码 / 条码,可调用相机或从相册选择图片</view>
-    <button class="btn-primary" bindtap="handleScan">开始扫码</button>
-    <button class="btn-ghost scan-second" bindtap="goHistory">历史 / 收藏</button>
+<view class="page">
+
+  <!-- 扫码主区 -->
+  <view class="hero">
+    <view class="hero-ring" hover-class="hero-hover" bindtap="handleScan">
+      <view class="hero-ring-icon">🔍</view>
+      <view class="hero-ring-text">扫码</view>
+    </view>
+    <view class="hero-tip">支持二维码 / 条形码,可拍照或从相册选择</view>
+    <view class="hero-link" hover-class="btn-hover" bindtap="goHistory">历史与收藏 ›</view>
   </view>
 
-  <view wx:if="{{result}}" class="card">
-    <view class="field-label">识别结果</view>
+  <!-- 识别结果 -->
+  <view wx:if="{{result}}" class="card result-card">
+    <view class="card-title">识别结果</view>
     <view class="result-text {{isUrl ? 'link' : ''}}" user-select decode>{{result}}</view>
 
-    <!-- 自家活码解析卡片 -->
     <view wx:if="{{liveMeta}}" class="live-meta">
       <view class="live-title">{{liveMeta.title || '未命名活码'}}</view>
       <view class="muted">{{liveMeta.typeLabel}} · 已被扫 {{liveMeta.scanCount}} 次</view>
@@ -18,8 +22,11 @@
       <image wx:if="{{liveMeta.coverUrl}}" src="{{liveMeta.coverUrl}}" mode="widthFix" class="live-img" />
     </view>
 
-    <button class="btn-ghost" bindtap="copyResult">复制内容</button>
+    <button class="btn-mini copy-btn" hover-class="btn-hover" bindtap="copyResult">复制内容</button>
   </view>
 
-  <view class="muted center-tip">扫过的活码会自动存进「历史」,可在上方查看</view>
+  <view wx:else class="empty">
+    <view class="empty-icon">📱</view>
+    <view class="empty-text">扫过的活码会自动存进历史,可随时回看</view>
+  </view>
 </view>

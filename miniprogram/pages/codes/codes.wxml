@@ -1,47 +1,63 @@
-<view class="container">
-  <view wx:if="{{!logged}}" class="card center">
-    <view class="muted mb">登录后查看你创建的活码</view>
-    <button class="btn-primary" bindtap="goLogin">微信登录</button>
+<view class="page">
+
+  <!-- 未登录 -->
+  <view wx:if="{{!logged}}" class="empty gate">
+    <view class="empty-icon">🔐</view>
+    <view class="gate-text">登录后管理你的云端活码</view>
+    <view class="gate-sub">多端同步 · 扫码统计 · 随时改码</view>
+    <button class="btn-wx gate-btn" hover-class="btn-hover" bindtap="goLogin">微信一键登录</button>
   </view>
 
-  <block wx:elif="{{loading && codes.length===0}}">
-    <view class="muted center pad">加载中...</view>
-  </block>
-
-  <block wx:elif="{{codes.length===0}}">
-    <view class="card center">
-      <view class="muted mb">还没有活码</view>
-      <button class="btn-ghost" bindtap="goCreate">去生成一个</button>
+  <!-- 空列表 -->
+  <block wx:elif="{{codes.length===0 && !loading}}">
+    <view class="card board-cell-wrap">
+      <view class="cell" hover-class="cell-hover" bindtap="goBoard">
+        <view class="cell-main">
+          <view class="cell-title">📊 数据看板</view>
+          <view class="cell-sub">扫码总量 · Top 活码 · 最近创建</view>
+        </view>
+        <view class="cell-arrow">›</view>
+      </view>
+    </view>
+    <view class="empty">
+      <view class="empty-icon">🧩</view>
+      <view class="empty-text">还没有活码,去「生成」页创建第一个</view>
+      <button class="btn-mini go-create" hover-class="btn-hover" bindtap="goCreate">去生成</button>
     </view>
   </block>
 
+  <!-- 列表 -->
   <block wx:else>
-    <view class="card board-entry" bindtap="goBoard">
-      <view class="row-between">
-        <view>
-          <view class="board-title">📊 数据看板</view>
-          <view class="muted">扫码总量、Top 活码、最近创建</view>
+    <view class="card board-cell-wrap">
+      <view class="cell" hover-class="cell-hover" bindtap="goBoard">
+        <view class="cell-main">
+          <view class="cell-title">📊 数据看板</view>
+          <view class="cell-sub">扫码总量 · Top 活码 · 最近创建</view>
         </view>
-        <view class="board-arrow">›</view>
+        <view class="cell-arrow">›</view>
       </view>
     </view>
 
     <view wx:for="{{codes}}" wx:key="id" class="card code-item">
-      <view class="row-between">
-        <view class="code-title">{{item.title || labels[item.type] || item.type}}</view>
-        <view class="badge">{{labels[item.type] || item.type}}</view>
+      <view class="code-head" data-id="{{item.id}}" bindtap="goStats" hover-class="cell-hover">
+        <view class="code-main">
+          <view class="row">
+            <view class="code-title">{{item.title || labels[item.type] || item.type}}</view>
+            <view class="tag">{{labels[item.type] || item.type}}</view>
+          </view>
+          <view class="cell-sub">创建于 {{item.createdAtText}}</view>
+        </view>
+        <view class="scan-num">
+          <view class="scan-count">{{item.scanCount}}</view>
+          <view class="scan-label">扫码</view>
+        </view>
       </view>
-      <view class="code-meta">
-        <text>扫码 {{item.scanCount}}</text>
-        <text class="dot">·</text>
-        <text>{{item.createdAtText}}</text>
-      </view>
-      <view class="actions">
-        <view class="act" data-code="{{item.shareCode}}" bindtap="copyLink">复制链接</view>
-        <view class="act" data-id="{{item.id}}" bindtap="goStats">统计</view>
-        <view wx:if="{{item.type==='form'}}" class="act" data-id="{{item.id}}" bindtap="goRecords">记录</view>
-        <view class="act" data-id="{{item.id}}" bindtap="goEdit">编辑</view>
-        <view class="act danger" data-id="{{item.id}}" data-idx="{{index}}" bindtap="del">删除</view>
+      <view class="code-ops">
+        <view class="op" hover-class="op-hover" data-code="{{item.shareCode}}" bindtap="copyLink">复制链接</view>
+        <view class="op" hover-class="op-hover" data-id="{{item.id}}" bindtap="goStats">统计</view>
+        <view wx:if="{{item.type==='form'}}" class="op" hover-class="op-hover" data-id="{{item.id}}" bindtap="goRecords">记录</view>
+        <view class="op" hover-class="op-hover" data-id="{{item.id}}" bindtap="goEdit">编辑</view>
+        <view class="op danger" hover-class="op-hover" data-id="{{item.id}}" data-idx="{{index}}" bindtap="del">删除</view>
       </view>
     </view>
   </block>

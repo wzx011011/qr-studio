@@ -104,15 +104,15 @@ function navBack() {
   ).then(() => delay(600))
 }
 
-/** reLaunch 带重试:devtools 自动化偶发 Uncaught,重试即成功 */
+/** reLaunch 带重试 + 宽超时:首次导航含冷编译(可能 >20s),且偶发 Uncaught 重试即好 */
 async function reLaunch(url) {
   for (let i = 0; i < 2; i++) {
     try {
-      await T(mp.reLaunch(url), 'reLaunch ' + url)
+      await withTimeout(mp.reLaunch(url), 60000, 'reLaunch ' + url)
       return
     } catch (e) {
       if (i === 1) throw e
-      await delay(1200)
+      await delay(1500)
     }
   }
 }
@@ -177,7 +177,7 @@ async function main() {
 
   await step('T1 生成页渲染', async () => {
     console.log('【T1 生成页渲染】')
-    await T(mp.reLaunch('/pages/index/index'), 'reLaunch 首页')
+    await reLaunch('/pages/index/index')
     const idx = await waitRoute('pages/index/index')
     ok('模板库加载(8 个模板)', idx.d.templates && idx.d.templates.length === 8, idx.d.templates && idx.d.templates.length)
     ok('类型含图文 page', (idx.d.types || []).some((t) => t.key === 'page'))

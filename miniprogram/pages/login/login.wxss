@@ -9,37 +9,40 @@
 }
 
 .logo {
-  width: 140rpx;
-  height: 140rpx;
-  background: #1a1a2e;
+  width: 148rpx;
+  height: 148rpx;
+  background: linear-gradient(150deg, #4c6ef5, #3d5cd8);
   color: #fff;
-  border-radius: 32rpx;
-  font-size: 72rpx;
+  border-radius: 36rpx;
+  font-size: 76rpx;
   font-weight: 700;
   display: flex;
   align-items: center;
   justify-content: center;
-  margin-bottom: 32rpx;
+  margin-bottom: 36rpx;
+  box-shadow: 0 16rpx 40rpx rgba(76, 110, 245, 0.3);
 }
 
 .brand {
-  font-size: 52rpx;
+  font-size: 56rpx;
   font-weight: 700;
   margin-bottom: 12rpx;
 }
 
 .slogan {
-  color: #999;
+  color: #8a8f99;
   font-size: 26rpx;
-  margin-bottom: 96rpx;
+  margin-bottom: 110rpx;
   text-align: center;
 }
 
-.btn-primary {
+.login-btn {
   width: 100%;
-  margin-bottom: 28rpx;
 }
 
 .tip {
   text-align: center;
+  color: #a9aeb8;
+  font-size: 24rpx;
+  margin-top: 28rpx;
 }

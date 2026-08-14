@@ -1,1 +1,10 @@
-/* 编辑页样式复用全局 app.wxss */
+.form-card {
+  padding-bottom: 16rpx;
+}
+
+.clip {
+  overflow: hidden;
+  white-space: nowrap;
+  text-overflow: ellipsis;
+  max-width: 360rpx;
+}

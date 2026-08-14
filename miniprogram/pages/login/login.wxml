@@ -1,10 +1,10 @@
 <view class="login-wrap">
   <view class="logo">码</view>
   <view class="brand">码力</view>
-  <view class="slogan">二维码生成 · 活码管理 · 扫码识别</view>
+  <view class="slogan">二维码生成 · 活码管理 · 扫码统计</view>
 
-  <button class="btn-primary" bindtap="handleLogin" loading="{{loading}}" disabled="{{loading}}">
+  <button class="btn-wx login-btn" hover-class="btn-hover" bindtap="handleLogin" loading="{{loading}}" disabled="{{loading}}">
     微信一键登录
   </button>
-  <view class="muted tip">登录后可同步管理云端活码与扫码统计</view>
+  <view class="tip">登录后可同步云端活码、扫码统计与历史记录</view>
 </view>

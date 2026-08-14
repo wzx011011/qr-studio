@@ -1,33 +1,39 @@
-<view class="container">
-  <view wx:if="{{loading}}" class="muted center pad">加载中...</view>
+<view class="page-no-bar">
+
+  <view wx:if="{{loading}}" class="empty"><view class="empty-text">加载中...</view></view>
 
   <block wx:else>
-    <view class="card center">
-      <view class="stat-num">{{stats.total}}</view>
-      <view class="muted">累计扫码次数</view>
+    <!-- 总量 -->
+    <view class="total-hero">
+      <view class="total-num">{{stats.total}}</view>
+      <view class="total-label">累计扫码次数</view>
     </view>
 
-    <view class="card">
-      <view class="field-label">近 30 天趋势</view>
+    <!-- 趋势 -->
+    <view class="card chart-card">
+      <view class="card-title">近 30 天趋势</view>
       <canvas type="2d" id="trendCanvas" class="trend-canvas"></canvas>
     </view>
 
-    <view class="card">
-      <view class="field-label">设备占比</view>
+    <!-- 设备 -->
+    <view class="card dev-card">
+      <view class="card-title">设备占比</view>
       <view class="device-row">
         <view class="device">
-          <view class="device-label">移动端</view>
           <view class="device-num">{{stats.device.mobile}}</view>
+          <view class="muted">移动端</view>
         </view>
+        <view class="dev-divider"></view>
         <view class="device">
-          <view class="device-label">PC</view>
           <view class="device-num">{{stats.device.pc}}</view>
+          <view class="muted">PC</view>
         </view>
       </view>
     </view>
 
-    <view wx:if="{{stats.total === 0}}" class="muted center pad">
-      暂无扫码记录。注意:只有 file 类活码扫码会经过分享页并被统计;文本类码内容直接编码,扫码不计入。
+    <view wx:if="{{stats.total === 0}}" class="empty">
+      <view class="empty-icon">📈</view>
+      <view class="empty-text">暂无扫码记录。文件/图文/表单类活码扫码会经过分享页并被统计;文本等静态类型扫码不计入。</view>
     </view>
   </block>
 </view>

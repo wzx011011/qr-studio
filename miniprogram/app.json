@@ -11,21 +11,36 @@
     "pages/login/login"
   ],
   "window": {
-    "navigationBarBackgroundColor": "#1a1a2e",
-    "navigationBarTextStyle": "white",
+    "navigationBarBackgroundColor": "#F6F7F9",
+    "navigationBarTextStyle": "black",
     "navigationBarTitleText": "码力",
-    "backgroundColor": "#f5f5f7",
-    "backgroundTextStyle": "light"
+    "backgroundColor": "#F6F7F9",
+    "backgroundTextStyle": "dark"
   },
   "tabBar": {
-    "color": "#999999",
-    "selectedColor": "#1a1a2e",
+    "color": "#9AA0A8",
+    "selectedColor": "#4C6EF5",
     "backgroundColor": "#ffffff",
     "borderStyle": "white",
     "list": [
-      { "pagePath": "pages/index/index", "text": "生成" },
-      { "pagePath": "pages/scan/scan", "text": "扫码" },
-      { "pagePath": "pages/codes/codes", "text": "我的" }
+      {
+        "pagePath": "pages/index/index",
+        "text": "生成",
+        "iconPath": "images/tab/gen-off.png",
+        "selectedIconPath": "images/tab/gen-on.png"
+      },
+      {
+        "pagePath": "pages/scan/scan",
+        "text": "扫码",
+        "iconPath": "images/tab/scan-off.png",
+        "selectedIconPath": "images/tab/scan-on.png"
+      },
+      {
+        "pagePath": "pages/codes/codes",
+        "text": "我的",
+        "iconPath": "images/tab/me-off.png",
+        "selectedIconPath": "images/tab/me-on.png"
+      }
     ]
   },
   "style": "v2",

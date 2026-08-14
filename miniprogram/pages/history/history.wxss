@@ -1,76 +1,62 @@
-.seg {
-  display: flex;
-  background: #fff;
-  border-radius: 40rpx;
-  padding: 8rpx;
-  margin-bottom: 24rpx;
-}
-
-.seg-item {
-  flex: 1;
-  text-align: center;
-  padding: 16rpx 0;
-  border-radius: 32rpx;
-  font-size: 26rpx;
-  color: #666;
-}
-
-.seg-item.active {
-  background: #1a1a2e;
-  color: #fff;
+.hist-seg {
+  margin-bottom: 16rpx;
 }
 
 .sync-tip {
-  text-align: center;
   font-size: 22rpx;
   margin-bottom: 16rpx;
 }
 
-.h-main {
-  flex: 1;
-  min-width: 0;
+.list-wrap {
+  padding: 0 32rpx;
 }
 
-.h-title {
-  font-size: 30rpx;
-  font-weight: 600;
+.cell-hover {
+  background: #f7f8fa;
+}
+
+.h-icon {
+  width: 72rpx;
+  height: 72rpx;
+  border-radius: 18rpx;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  font-size: 34rpx;
+  margin-right: 24rpx;
+  flex-shrink: 0;
+}
+
+.h-icon.live {
+  background: #f5f7ff;
+}
+
+.h-icon.raw {
+  background: #f0f1f4;
+}
+
+.clip {
   overflow: hidden;
   white-space: nowrap;
   text-overflow: ellipsis;
-}
-
-.h-sub {
-  color: #999;
-  font-size: 24rpx;
-  margin-top: 6rpx;
-}
-
-.h-sub.raw {
-  overflow: hidden;
-  white-space: nowrap;
-  text-overflow: ellipsis;
+  max-width: 440rpx;
 }
 
 .h-fav {
-  font-size: 44rpx;
-  color: #ccc;
+  font-size: 48rpx;
+  color: #c9cdd6;
   padding-left: 24rpx;
   flex-shrink: 0;
 }
 
 .h-fav.on {
-  color: #f59f00;
+  color: #f7b500;
 }
 
-.h-foot {
-  display: flex;
-  justify-content: space-between;
-  margin-top: 14rpx;
-  padding-top: 14rpx;
-  border-top: 1rpx solid #f0f0f0;
-  font-size: 22rpx;
-}
-
-.h-del {
-  color: #c92a2a;
+.clear-row {
+  text-align: center;
+  color: #fa5151;
+  font-size: 26rpx;
+  padding: 24rpx;
+  border-radius: 16rpx;
 }

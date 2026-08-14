@@ -1,30 +1,58 @@
-.scan-hero {
+.hero {
   text-align: center;
-  padding: 64rpx 32rpx;
+  padding: 64rpx 0 48rpx;
 }
 
-.hero-title {
-  font-size: 40rpx;
-  font-weight: 600;
-  margin-bottom: 16rpx;
-}
-
-.scan-hero .muted {
-  margin-bottom: 40rpx;
-}
-
-.scan-hero .btn-primary {
-  width: 80%;
+.hero-ring {
+  width: 220rpx;
+  height: 220rpx;
   margin: 0 auto;
+  border-radius: 50%;
+  background: linear-gradient(160deg, #4c6ef5, #3d5cd8);
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  box-shadow: 0 16rpx 40rpx rgba(76, 110, 245, 0.35);
 }
 
-.scan-second {
-  width: 80%;
-  margin: 20rpx auto 0;
+.hero-hover {
+  transform: scale(0.96);
+  opacity: 0.92;
+}
+
+.hero-ring-icon {
+  font-size: 72rpx;
+  line-height: 1.1;
+}
+
+.hero-ring-text {
+  color: #fff;
+  font-size: 30rpx;
+  font-weight: 600;
+  margin-top: 8rpx;
+}
+
+.hero-tip {
+  color: #8a8f99;
+  font-size: 24rpx;
+  margin-top: 32rpx;
+}
+
+.hero-link {
+  color: #4c6ef5;
+  font-size: 28rpx;
+  margin-top: 20rpx;
+  display: inline-block;
+  padding: 8rpx 20rpx;
+}
+
+.result-card {
+  padding-bottom: 24rpx;
 }
 
 .result-text {
-  background: #f5f5f7;
+  background: #f6f7f9;
   border-radius: 16rpx;
   padding: 24rpx;
   font-size: 28rpx;
@@ -34,11 +62,11 @@
 }
 
 .result-text.link {
-  color: #2c7be5;
+  color: #4c6ef5;
 }
 
 .live-meta {
-  background: #f5f8ff;
+  background: #f5f7ff;
   border-radius: 16rpx;
   padding: 24rpx;
   margin-bottom: 16rpx;
@@ -52,7 +80,7 @@
 
 .live-desc {
   font-size: 26rpx;
-  color: #555;
+  color: #5c6370;
   margin-top: 12rpx;
 }
 
@@ -62,12 +90,6 @@
   margin-top: 12rpx;
 }
 
-.btn-ghost {
+.copy-btn {
   width: 100%;
-  margin-top: 8rpx;
-}
-
-.center-tip {
-  text-align: center;
-  margin-top: 40rpx;
 }

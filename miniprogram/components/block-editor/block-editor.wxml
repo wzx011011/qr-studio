@@ -16,9 +16,12 @@
       <textarea class="be-input ta" auto-height value="{{item.text}}" data-idx="{{index}}" data-field="text" bindinput="onField" placeholder="正文内容" />
     </block>
     <block wx:elif="{{item.type==='image'}}">
-      <button class="be-img-btn {{item.url?'ok':''}}" size="mini" data-idx="{{index}}" bindtap="chooseImage" loading="{{uploadingIdx===index}}">
-        {{item.url?'重新选图':'选择图片并上传'}}
-      </button>
+      <view class="be-img-pick" hover-class="btn-hover" data-idx="{{index}}" bindtap="chooseImage">
+        <view class="cell-main">
+          <view class="be-img-text {{item.url?'ok':''}}">{{item.url?'重新选择图片':'选择图片并上传'}}</view>
+        </view>
+        <view wx:if="{{uploadingIdx===index}}" class="be-uploading">上传中...</view>
+      </view>
       <image wx:if="{{item.url}}" src="{{item.url}}" mode="widthFix" class="be-img" />
       <input class="be-input" value="{{item.caption}}" data-idx="{{index}}" data-field="caption" bindinput="onField" placeholder="图注(可选)" />
     </block>
@@ -31,9 +34,9 @@
     </block>
   </view>
 
-  <view wx:if="{{!list.length}}" class="be-empty">还没有内容区块,点击下方按钮添加</view>
+  <view wx:if="{{!list.length}}" class="be-empty">还没有内容区块,点下方按钮添加</view>
 
   <view class="be-add">
-    <view wx:for="{{addTypes}}" wx:key="key" class="be-add-chip" data-t="{{item.key}}" bindtap="addBlock">+ {{item.label}}</view>
+    <view wx:for="{{addTypes}}" wx:key="key" class="be-add-chip" hover-class="btn-hover" data-t="{{item.key}}" bindtap="addBlock">+ {{item.label}}</view>
   </view>
 </view>

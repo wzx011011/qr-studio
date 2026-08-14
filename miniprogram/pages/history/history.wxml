@@ -1,30 +1,29 @@
-<view class="container">
-  <view class="seg">
-    <view class="seg-item {{tab==='all'?'active':''}}" data-tab="all" bindtap="switchTab">全部({{all.length}})</view>
-    <view class="seg-item {{tab==='fav'?'active':''}}" data-tab="fav" bindtap="switchTab">收藏({{favList.length}})</view>
+<view class="page-no-bar">
+
+  <view class="seg hist-seg">
+    <view class="seg-item {{tab==='all'?'active':''}}" data-tab="all" bindtap="switchTab">全部</view>
+    <view class="seg-item {{tab==='fav'?'active':''}}" data-tab="fav" bindtap="switchTab">收藏</view>
   </view>
-  <view wx:if="{{syncing}}" class="muted center sync-tip">云端同步中...</view>
-  <view wx:elif="{{logged}}" class="muted center sync-tip">已登录 · 历史云端同步</view>
+  <view wx:if="{{syncing}}" class="sync-tip muted center">云端同步中...</view>
+  <view wx:elif="{{logged}}" class="sync-tip muted center">已登录 · 云端同步</view>
 
   <block wx:if="{{shown.length}}">
-    <view wx:for="{{shown}}" wx:key="ts" class="card h-item">
-      <view class="row-between" data-idx="{{index}}" bindtap="openItem">
-        <view class="h-main">
-          <view class="h-title">{{item.kind==='live'?(item.title||'活码'):'普通内容'}}</view>
-          <view class="h-sub" wx:if="{{item.kind==='live'}}">{{item.typeLabel}} · 扫码 {{item.scanCount}} 次</view>
-          <view class="h-sub raw" wx:else>{{item.text}}</view>
+    <view class="card list-wrap">
+      <view wx:for="{{shown}}" wx:key="ts" class="cell h-item" hover-class="cell-hover" data-idx="{{index}}" bindtap="openItem">
+        <view class="h-icon {{item.kind==='live'?'live':'raw'}}">{{item.kind==='live'?'🔗':'📝'}}</view>
+        <view class="cell-main">
+          <view class="cell-title">{{item.kind==='live'?(item.title||'活码'):'普通内容'}}</view>
+          <view class="cell-sub" wx:if="{{item.kind==='live'}}">{{item.typeLabel}} · 扫码 {{item.scanCount||0}} 次 · {{item.tsText}}</view>
+          <view class="cell-sub clip" wx:else>{{item.text}}</view>
         </view>
         <view class="h-fav {{item.fav?'on':''}}" data-idx="{{index}}" catchtap="toggleFav">{{item.fav?'★':'☆'}}</view>
       </view>
-      <view class="h-foot">
-        <text class="muted">{{item.tsText}}</text>
-        <text class="h-del" data-idx="{{index}}" catchtap="removeItem">删除</text>
-      </view>
     </view>
-    <button class="btn-ghost mt" bindtap="clearAll" wx:if="{{tab==='all'}}">清空历史</button>
+    <view wx:if="{{tab==='all'}}" class="clear-row" hover-class="btn-hover" bindtap="clearAll">清空历史</view>
   </block>
 
-  <view wx:else class="card center pad">
-    <view class="muted mb">{{tab==='fav'?'还没有收藏,点条目右侧 ☆ 收藏':'还没有扫过码,去「扫码」页试试'}}</view>
+  <view wx:else class="empty">
+    <view class="empty-icon">{{tab==='fav'?'⭐':'🕓'}}</view>
+    <view class="empty-text">{{tab==='fav'?'还没有收藏,点条目右侧 ☆ 收藏':'还没有扫过码,去「扫码」页试试'}}</view>
   </view>
 </view>
