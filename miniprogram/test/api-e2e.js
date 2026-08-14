@@ -79,7 +79,7 @@ async function main() {
     stdio: 'ignore',
     shell: true,
   })
-  await waitReady(30000)
+  await waitReady(90000)
   console.log('▶ 后端就绪\n')
 
   // ===== 认证 =====
@@ -224,6 +224,67 @@ async function main() {
   const csv = await reqRaw('GET', '/api/codes/' + formCode.id + '/records/export', { token })
   ok('导出 200 且 content-type 为 csv', csv.status === 200 && /csv|text/.test(csv.type), { s: csv.status, t: csv.type })
   ok('CSV 含表头与数据', csv.text.indexOf('姓名') >= 0 && csv.text.indexOf('张三') >= 0, csv.text.slice(0, 80))
+
+  // ===== 工作台:通知(扫码/表单钩子) =====
+  console.log('\n【通知(扫码/表单钩子)】')
+  const notes1 = await req('GET', '/api/notifications', { token })
+  ok('通知列表非空(扫码钩子已入库)', notes1.status === 200 && notes1.data.notifications.length >= 1, notes1.data.notifications && notes1.data.notifications.length)
+  ok('含扫码类通知', notes1.data.notifications.some((n) => n.kind === 'scan'))
+  ok('含表单提交通知', notes1.data.notifications.some((n) => n.kind === 'record'))
+  const unread1 = await req('GET', '/api/notifications/unread-count', { token })
+  ok('未读数 >=1', unread1.status === 200 && unread1.data.count >= 1, unread1.data)
+  const readAll = await req('POST', '/api/notifications/read-all', { token })
+  const unread2 = await req('GET', '/api/notifications/unread-count', { token })
+  ok('全部已读后未读=0', readAll.status === 200 && unread2.data.count === 0, unread2.data)
+
+  // ===== 工作台:订阅 =====
+  console.log('\n【我订阅的码】')
+  const subAdd = await req('POST', '/api/subscriptions', { token, body: { codeId: created.url.id } })
+  ok('订阅成功', subAdd.status === 200 && subAdd.data.ok, subAdd)
+  const subIds = await req('GET', '/api/subscriptions/ids', { token })
+  ok('订阅 ids 包含该码', subIds.data.ids.indexOf(created.url.id) >= 0, subIds.data)
+  const subList = await req('GET', '/api/subscriptions', { token })
+  ok('订阅列表含标题与扫码数', subList.data.codes.length === 1 && subList.data.codes[0].scanCount === 3, subList.data)
+  const subBad = await req('POST', '/api/subscriptions', { token, body: { codeId: 'not-exist' } })
+  ok('订阅不存在的码 404', subBad.status === 404, subBad)
+  const subDel = await req('DELETE', '/api/subscriptions/' + created.url.id, { token })
+  const subIds2 = await req('GET', '/api/subscriptions/ids', { token })
+  ok('取消订阅后 ids 为空', subDel.status === 200 && subIds2.data.ids.length === 0)
+
+  // ===== 工作台:批量添加记录 + 审批 =====
+  console.log('\n【批量添加记录 + 审批】')
+  const batch = await req('POST', '/api/codes/' + formCode.id + '/records/batch', {
+    token,
+    body: { items: [ { name: '批量A', phone: '111' }, { name: '批量B', phone: '222' } ] },
+  })
+  ok('批量导入 2 条(待审)', batch.status === 200 && batch.data.count === 2, batch)
+  const appr1 = await req('GET', '/api/work/approvals?status=pending', { token })
+  ok('待审列表含 2 条批量记录', appr1.status === 200 && appr1.data.records.filter((r) => r.data && r.data.name === '批量A').length === 1, appr1.data.records && appr1.data.records.length)
+  const ridA = appr1.data.records.find((r) => r.data && r.data.name === '批量A').id
+  const ridB = appr1.data.records.find((r) => r.data && r.data.name === '批量B').id
+  const apprOk = await req('PATCH', '/api/work/approvals/' + ridA, { token, body: { status: 'approved' } })
+  const apprNo = await req('PATCH', '/api/work/approvals/' + ridB, { token, body: { status: 'rejected' } })
+  ok('审批通过/拒绝', apprOk.status === 200 && apprNo.status === 200)
+  const appr2 = await req('GET', '/api/work/approvals?status=pending', { token })
+  ok('处理后待审清空', appr2.data.records.filter((r) => r.id === ridA || r.id === ridB).length === 0)
+  const apprOther = await req('PATCH', '/api/work/approvals/' + ridA, { token: other.data.token, body: { status: 'rejected' } })
+  ok('他人审批我的记录 404(隔离)', apprOther.status === 404, apprOther)
+
+  // ===== 工作台:我填写的记录(submitter 归档) =====
+  const filled = await req('GET', '/api/work/filled-records', { token })
+  ok('我填写的记录含 2 条批量记录', filled.status === 200 && filled.data.records.length >= 2, filled.data.records && filled.data.records.length)
+
+  // ===== 工作台:周期任务 + summary =====
+  console.log('\n【周期任务 + 工作台汇总】')
+  const setDaily = await req('PATCH', '/api/codes/' + formCode.id, { token, body: { taskFreq: 'daily' } })
+  ok('设置每日任务', setDaily.status === 200 && setDaily.data.code.taskFreq === 'daily', setDaily.data.code && setDaily.data.code.taskFreq)
+  const tasks = await req('GET', '/api/work/tasks', { token })
+  const t0 = tasks.data.tasks.find((x) => x.id === formCode.id)
+  ok('任务列表含该码且本周期完成数>=3', !!t0 && t0.done >= 3, t0)
+  const summary = await req('GET', '/api/work/summary', { token })
+  ok('summary: 未读=0/待审=0/任务=1/码数=10', summary.status === 200 && summary.data.unread === 0 && summary.data.pending === 0 && summary.data.taskCount === 1 && summary.data.codeCount === 10, summary.data)
+  const summaryOther = await req('GET', '/api/work/summary', { token: other.data.token })
+  ok('他人 summary 码数=0(隔离)', summaryOther.data.codeCount === 0, summaryOther.data)
 
   // ===== 删除 =====
   console.log('\n【删除】')

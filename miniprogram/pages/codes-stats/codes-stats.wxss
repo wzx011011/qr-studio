@@ -1,5 +1,5 @@
 .total-hero {
-  background: linear-gradient(150deg, #4c6ef5, #3d5cd8);
+  background: linear-gradient(150deg, #07c160, #06ad56);
   border-radius: 28rpx;
   text-align: center;
   padding: 56rpx 0;
@@ -46,7 +46,7 @@
 .device-num {
   font-size: 56rpx;
   font-weight: 700;
-  color: #4c6ef5;
+  color: #07c160;
   margin-bottom: 4rpx;
 }
 
@@ -54,4 +54,19 @@
   width: 1rpx;
   height: 72rpx;
   background: #f0f1f4;
+}
+
+.sub-btn {
+  margin: 20rpx auto 0;
+  width: 200rpx;
+  background: rgba(7, 193, 96, 0.1);
+  color: #07c160;
+  border-radius: 999rpx;
+  font-size: 26rpx;
+  padding: 12rpx 0;
+  text-align: center;
+}
+.sub-btn.subbed {
+  background: #f0f1f4;
+  color: #8a8f99;
 }

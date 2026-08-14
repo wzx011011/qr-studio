@@ -1,0 +1,25 @@
+.center-card {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  padding-bottom: 32rpx;
+}
+.card-canvas {
+  width: 420rpx;
+  height: 420rpx;
+  margin: 24rpx 0;
+}
+.card-btns {
+  display: flex;
+  gap: 20rpx;
+  width: 100%;
+  margin-top: 8rpx;
+}
+.card-btns .btn-sub,
+.card-btns .btn-main {
+  flex: 1;
+}
+.card-url {
+  word-break: break-all;
+  margin-top: 8rpx;
+}

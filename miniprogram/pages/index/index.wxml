@@ -1,132 +1,293 @@
-<view class="page">
+<view class="page page-index">
 
-  <!-- 预览主区(顶部大图;canvas 常驻,无码时占位层覆盖) -->
-  <view class="qr-hero">
-    <canvas type="2d" id="qrCanvas" class="qr-hero-canvas"></canvas>
-    <view wx:if="{{!hasCode}}" class="qr-placeholder">
-      <view class="qr-placeholder-icon">⬜</view>
-      <view class="qr-placeholder-text">选择下方类型并填写内容</view>
-      <view class="qr-placeholder-text">二维码将在这里生成</view>
+  <!-- 顶部横向标签栏(草料式) -->
+  <scroll-view class="typebar-scroll" scroll-x enhanced show-scrollbar="{{false}}">
+    <view class="typebar">
+      <view
+        class="typebar-item {{tab===item.key?'active':''}}"
+        wx:for="{{tabs}}"
+        wx:key="key"
+        data-tab="{{item.key}}"
+        bindtap="switchTypeTab"
+      >{{item.label}}</view>
     </view>
-  </view>
+  </scroll-view>
 
-  <!-- 类型选择(2 列大卡片,草料式) -->
-  <view class="type-grid">
-    <view class="type-card {{type===item.key?'active':''}}" hover-class="card-hover"
-      wx:for="{{types}}" wx:key="key" data-key="{{item.key}}" bindtap="selectType">
-      <view class="type-icon {{item.color}}">{{item.icon}}</view>
-      <view class="type-name">{{item.label}}</view>
-      <view class="type-desc">{{item.desc}}</view>
-    </view>
-    <view class="type-card" hover-class="card-hover" bindtap="openTemplates">
-      <view class="type-icon c-purple">✨</view>
-      <view class="type-name">更多模板</view>
-      <view class="type-desc">8 套预设一键套用</view>
-    </view>
-  </view>
-
-  <!-- 内容表单 -->
-  <view class="card form-card">
-    <view class="card-title">码内容</view>
-
-    <block wx:if="{{type==='text'}}">
-      <view class="field"><textarea class="field-input ta" placeholder="输入任意文本" auto-height value="{{content.text}}" data-path="text" bindinput="onInput" /></view>
-    </block>
-
-    <block wx:elif="{{type==='url'}}">
-      <view class="field"><input class="field-input" placeholder="example.com(自动补 https://)" value="{{content.url}}" data-path="url" bindinput="onInput" /></view>
-    </block>
-
-    <block wx:elif="{{type==='wifi'}}">
-      <view class="field"><view class="field-label">网络名称 SSID</view><input class="field-input" placeholder="WiFi 名称" value="{{content.wifi.ssid}}" data-path="wifi.ssid" bindinput="onInput" /></view>
-      <view class="field"><view class="field-label">密码</view><input class="field-input" placeholder="无密码请选 nopass" value="{{content.wifi.password}}" data-path="wifi.password" bindinput="onInput" /></view>
-      <view class="field"><view class="field-label">加密方式</view>
-        <view class="chip-row">
-          <view wx:for="{{wifiEnc}}" wx:key="*this" class="chip chip-sm {{content.wifi.encryption===item?'active':''}}" data-enc="{{item}}" bindtap="setWifiEnc">{{item}}</view>
-        </view>
+  <!-- ===== 文本 / 网址 / 模板套用表单 ===== -->
+  <block wx:if="{{tab==='text'||tab==='url'}}">
+    <view class="card form-card">
+      <!-- 模板类型胶囊 -->
+      <view wx:if="{{type!=='text'&&type!=='url'}}" class="row-between tpl-chip-row">
+        <view class="tag">类型:{{typeLabel}}</view>
+        <view class="link-danger" bindtap="clearTplType">清除,恢复普通输入 ✕</view>
       </view>
-    </block>
 
-    <block wx:elif="{{type==='vcard'}}">
-      <view class="field"><view class="field-label">姓名</view><input class="field-input" value="{{content.vcard.name}}" data-path="vcard.name" bindinput="onInput" /></view>
-      <view class="field"><view class="field-label">电话</view><input class="field-input" type="number" value="{{content.vcard.phone}}" data-path="vcard.phone" bindinput="onInput" /></view>
-      <view class="field"><view class="field-label">公司/组织</view><input class="field-input" value="{{content.vcard.org}}" data-path="vcard.org" bindinput="onInput" /></view>
-      <view class="field"><view class="field-label">职位</view><input class="field-input" value="{{content.vcard.title}}" data-path="vcard.title" bindinput="onInput" /></view>
-      <view class="field"><view class="field-label">邮箱</view><input class="field-input" value="{{content.vcard.email}}" data-path="vcard.email" bindinput="onInput" /></view>
-      <view class="field"><view class="field-label">网址</view><input class="field-input" value="{{content.vcard.url}}" data-path="vcard.url" bindinput="onInput" /></view>
-      <view class="field"><view class="field-label">地址</view><input class="field-input" value="{{content.vcard.address}}" data-path="vcard.address" bindinput="onInput" /></view>
-    </block>
+      <block wx:if="{{type==='text'}}">
+        <view class="field">
+          <textarea class="field-input ta" placeholder="请输入文本内容" auto-height maxlength="2000"
+            value="{{content.text}}" data-path="text" bindinput="onInput" />
+        </view>
+        <view class="btn-row">
+          <button class="btn-mini" hover-class="btn-hover" bindtap="pasteText">📋 粘贴文本</button>
+          <button class="btn-mini" hover-class="btn-hover" bindtap="openAdvEdit">✏️ 高级编辑</button>
+        </view>
+      </block>
 
-    <block wx:elif="{{type==='phone'}}">
-      <view class="field"><view class="field-label">电话号码</view><input class="field-input" type="number" placeholder="扫码后可直接拨号" value="{{content.phone}}" data-path="phone" bindinput="onInput" /></view>
-    </block>
+      <block wx:elif="{{type==='url'}}">
+        <view class="field">
+          <input class="field-input" placeholder="请输入网址(https://)"
+            value="{{content.url}}" data-path="url" bindinput="onInput" />
+        </view>
+      </block>
 
-    <block wx:elif="{{type==='sms'}}">
-      <view class="field"><view class="field-label">手机号</view><input class="field-input" type="number" value="{{content.smsNumber}}" data-path="smsNumber" bindinput="onInput" /></view>
-      <view class="field"><view class="field-label">短信内容</view><textarea class="field-input ta" auto-height value="{{content.smsMessage}}" data-path="smsMessage" bindinput="onInput" /></view>
-    </block>
+      <block wx:elif="{{type==='wifi'}}">
+        <view class="field"><view class="field-label">网络名称 SSID</view><input class="field-input" placeholder="WiFi 名称" value="{{content.wifi.ssid}}" data-path="wifi.ssid" bindinput="onInput" /></view>
+        <view class="field"><view class="field-label">密码</view><input class="field-input" placeholder="无密码请选 nopass" value="{{content.wifi.password}}" data-path="wifi.password" bindinput="onInput" /></view>
+        <view class="field"><view class="field-label">加密方式</view>
+          <view class="chip-row">
+            <view wx:for="{{wifiEnc}}" wx:key="*this" class="chip chip-sm {{content.wifi.encryption===item?'active':''}}" data-enc="{{item}}" bindtap="setWifiEnc">{{item}}</view>
+          </view>
+        </view>
+      </block>
 
-    <block wx:elif="{{type==='email'}}">
-      <view class="field"><view class="field-label">收件邮箱</view><input class="field-input" value="{{content.emailTo}}" data-path="emailTo" bindinput="onInput" /></view>
-      <view class="field"><view class="field-label">主题</view><input class="field-input" value="{{content.emailSubject}}" data-path="emailSubject" bindinput="onInput" /></view>
-      <view class="field"><view class="field-label">正文</view><textarea class="field-input ta" auto-height value="{{content.emailBody}}" data-path="emailBody" bindinput="onInput" /></view>
-    </block>
+      <block wx:elif="{{type==='vcard'}}">
+        <view class="field"><view class="field-label">姓名</view><input class="field-input" value="{{content.vcard.name}}" data-path="vcard.name" bindinput="onInput" /></view>
+        <view class="field"><view class="field-label">电话</view><input class="field-input" type="number" value="{{content.vcard.phone}}" data-path="vcard.phone" bindinput="onInput" /></view>
+        <view class="field"><view class="field-label">公司/组织</view><input class="field-input" value="{{content.vcard.org}}" data-path="vcard.org" bindinput="onInput" /></view>
+        <view class="field"><view class="field-label">职位</view><input class="field-input" value="{{content.vcard.title}}" data-path="vcard.title" bindinput="onInput" /></view>
+        <view class="field"><view class="field-label">邮箱</view><input class="field-input" value="{{content.vcard.email}}" data-path="vcard.email" bindinput="onInput" /></view>
+        <view class="field"><view class="field-label">网址</view><input class="field-input" value="{{content.vcard.url}}" data-path="vcard.url" bindinput="onInput" /></view>
+        <view class="field"><view class="field-label">地址</view><input class="field-input" value="{{content.vcard.address}}" data-path="vcard.address" bindinput="onInput" /></view>
+      </block>
 
-    <block wx:elif="{{type==='file'}}">
-      <view class="file-pick" hover-class="btn-hover" bindtap="chooseFile">
-        <view class="file-pick-icon">📄</view>
+      <block wx:elif="{{type==='phone'}}">
+        <view class="field"><view class="field-label">电话号码</view><input class="field-input" type="number" placeholder="扫码后可直接拨号" value="{{content.phone}}" data-path="phone" bindinput="onInput" /></view>
+      </block>
+
+      <block wx:elif="{{type==='sms'}}">
+        <view class="field"><view class="field-label">手机号</view><input class="field-input" type="number" value="{{content.smsNumber}}" data-path="smsNumber" bindinput="onInput" /></view>
+        <view class="field"><view class="field-label">短信内容</view><textarea class="field-input ta" auto-height value="{{content.smsMessage}}" data-path="smsMessage" bindinput="onInput" /></view>
+      </block>
+
+      <block wx:elif="{{type==='email'}}">
+        <view class="field"><view class="field-label">收件邮箱</view><input class="field-input" value="{{content.emailTo}}" data-path="emailTo" bindinput="onInput" /></view>
+        <view class="field"><view class="field-label">主题</view><input class="field-input" value="{{content.emailSubject}}" data-path="emailSubject" bindinput="onInput" /></view>
+        <view class="field"><view class="field-label">正文</view><textarea class="field-input ta" auto-height value="{{content.emailBody}}" data-path="emailBody" bindinput="onInput" /></view>
+      </block>
+
+      <block wx:elif="{{type==='page'}}">
+        <view class="field"><view class="field-label">标题</view><input class="field-input" placeholder="图文页标题(如:产品介绍)" value="{{pageTitle}}" bindinput="onPageTitle" /></view>
+        <view wx:if="{{advEdit}}">
+          <view class="field-label">内容区块</view>
+          <block-editor blocks="{{pageBlocks}}" bindchange="onBlocksChange" />
+        </view>
+      </block>
+
+      <block wx:elif="{{type==='form'}}">
+        <view class="field"><view class="field-label">表单标题</view><input class="field-input" value="{{formTitle}}" bindinput="onFormTitle" /></view>
+        <view class="form-fields">
+          <view class="row form-field-item" wx:for="{{formFields}}" wx:key="id">
+            <view class="form-field-label">{{item.label}}{{item.required?'*':''}}</view>
+            <view class="muted">{{item.type}}</view>
+          </view>
+        </view>
+        <view class="muted form-tip">扫码者在手机页面上填写提交,记录进入「工作台-表单数据」</view>
+      </block>
+
+      <button class="btn-main gen-btn" hover-class="btn-hover" bindtap="onGenerate">生成二维码</button>
+    </view>
+
+    <!-- 高级编辑(图文编辑器) -->
+    <view wx:if="{{advEdit}}" class="card">
+      <view class="card-title">高级编辑</view>
+      <block-editor blocks="{{pageBlocks}}" bindchange="onBlocksChange" />
+    </view>
+  </block>
+
+  <!-- ===== 文件 ===== -->
+  <block wx:elif="{{tab==='file'}}">
+    <view class="card">
+      <view class="card-title">选择文件生成二维码</view>
+      <view class="file-pick" hover-class="cell-hover" bindtap="chooseFile">
+        <view class="ic c-gray">📄</view>
         <view class="cell-main">
           <view class="cell-title">{{fileMeta?'重新选择文件':'选择文件'}}</view>
-          <view class="cell-sub">{{fileMeta?fileMeta.fileName:'从聊天记录中选择,支持文档/图片/音视频'}}</view>
+          <view class="cell-sub">{{fileMeta?fileMeta.fileName:'从聊天记录中选择,支持文档/压缩包等'}}</view>
         </view>
         <view class="cell-arrow">›</view>
       </view>
-    </block>
+      <button class="btn-main gen-btn" hover-class="btn-hover" bindtap="uploadAndSave">上传并生成二维码</button>
+    </view>
+  </block>
 
-    <block wx:elif="{{type==='page'}}">
-      <view class="field"><view class="field-label">标题</view><input class="field-input" placeholder="图文页标题(如:产品介绍)" value="{{pageTitle}}" bindinput="onPageTitle" /></view>
-      <view class="field-label">内容区块</view>
-      <block-editor blocks="{{pageBlocks}}" bindchange="onBlocksChange" />
-    </block>
-  </view>
+  <!-- ===== 图片 ===== -->
+  <block wx:elif="{{tab==='image'}}">
+    <view class="card">
+      <view class="card-title">选择图片生成二维码</view>
+      <view class="img-grid" wx:if="{{imageList.length}}">
+        <view class="img-cell" wx:for="{{imageList}}" wx:key="path">
+          <image class="img-thumb" src="{{item.path}}" mode="aspectFill" data-path="{{item.path}}" bindtap="previewImage" />
+          <view class="img-del" data-idx="{{index}}" catchtap="removeImage">✕</view>
+        </view>
+      </view>
+      <view class="file-pick" hover-class="cell-hover" bindtap="chooseImages">
+        <view class="ic c-green">🖼️</view>
+        <view class="cell-main">
+          <view class="cell-title">{{imageList.length?'继续添加(最多9张)':'选择图片'}}</view>
+          <view class="cell-sub">扫码后在页面中查看,最多 9 张</view>
+        </view>
+        <view class="cell-arrow">›</view>
+      </view>
+      <button class="btn-main gen-btn" hover-class="btn-hover" bindtap="generateImageCode">上传并生成二维码</button>
+    </view>
+  </block>
 
-  <!-- 样式 -->
-  <view class="card">
-    <view class="card-title">样式</view>
-    <view class="field"><view class="field-label">码色</view>
-      <view class="chip-row">
-        <view wx:for="{{fgColors}}" wx:key="*this" class="color-dot {{style.fgColor===item?'sel':''}}" style="background:{{item}}" data-c="{{item}}" bindtap="setFg"></view>
+  <!-- ===== 音视频 ===== -->
+  <block wx:elif="{{tab==='media'}}">
+    <view class="card">
+      <view class="card-title">选择音视频生成二维码</view>
+      <view class="file-pick" hover-class="cell-hover" bindtap="chooseVideo">
+        <view class="ic c-purple">🎬</view>
+        <view class="cell-main">
+          <view class="cell-title">{{mediaMeta&&mediaMeta.kind==='video'?'重新选择视频':'选择视频'}}</view>
+          <view class="cell-sub">拍摄或从相册选择</view>
+        </view>
+        <view class="cell-arrow">›</view>
+      </view>
+      <view class="file-pick" hover-class="cell-hover" bindtap="chooseAudio">
+        <view class="ic c-cyan">🎵</view>
+        <view class="cell-main">
+          <view class="cell-title">{{mediaMeta&&mediaMeta.kind==='audio'?'重新选择音频':'选择音频'}}</view>
+          <view class="cell-sub">从聊天记录中选择(mp3/wav/m4a 等)</view>
+        </view>
+        <view class="cell-arrow">›</view>
+      </view>
+      <button class="btn-main gen-btn" hover-class="btn-hover" bindtap="generateMediaCode">上传并生成二维码</button>
+    </view>
+  </block>
+
+  <!-- ===== 模板库 ===== -->
+  <block wx:elif="{{tab==='tpl'}}">
+    <view class="seg tpl-seg">
+      <view class="seg-item {{tplSource==='official'?'active':''}}" data-s="official" bindtap="setTplSource">官方模板库</view>
+      <view class="seg-item {{tplSource==='my'?'active':''}}" data-s="my" bindtap="setTplSource">我的模板</view>
+    </view>
+
+    <view class="card">
+      <view class="search-box tpl-search" >
+        <text class="search-icon">🔍</text>
+        <input class="tpl-search-input" placeholder="搜索模板" value="{{tplKeyword}}" bindinput="onTplSearch" />
+      </view>
+      <scroll-view scroll-x class="cat-scroll" enhanced show-scrollbar="{{false}}">
+        <view class="cat-row">
+          <view
+            class="chip chip-sm {{tplCat===item.key?'active':''}}"
+            wx:for="{{cats}}"
+            wx:key="key"
+            data-c="{{item.key}}"
+            bindtap="setTplCat"
+          >{{item.icon}} {{item.key}}</view>
+        </view>
+      </scroll-view>
+    </view>
+
+    <view wx:if="{{tplSource==='official'}}" class="row-between tpl-actions">
+      <view class="muted">共 {{tplList.length}} 套模板</view>
+      <view class="btn-mini green" hover-class="btn-hover" bindtap="saveMyTemplate">⭐ 存为我的模板</view>
+    </view>
+
+    <view class="tpl-grid">
+      <view class="tpl-card" hover-class="cell-hover" wx:for="{{tplList}}" wx:key="id" data-id="{{item.id}}" bindtap="applyTplItem">
+        <view class="tpl-card-head">
+          <text class="tpl-card-icon">{{item.icon}}</text>
+          <view class="tpl-card-name">{{item.name}}</view>
+        </view>
+        <view class="tpl-card-desc">{{item.desc}}</view>
+        <view class="tpl-card-foot">
+          <text class="muted">{{item.cat}}</text>
+          <text class="tpl-card-use">{{item.usage}}</text>
+        </view>
       </view>
     </view>
-    <view class="field"><view class="field-label">容错级别</view>
-      <view class="chip-row">
-        <view wx:for="{{ecLevels}}" wx:key="*this" class="chip chip-sm {{style.ecLevel===item?'active':''}}" data-e="{{item}}" bindtap="setEc">{{item}}</view>
-      </view>
+    <view wx:if="{{!tplList.length}}" class="empty">
+      <view class="empty-icon">🗂️</view>
+      <view class="empty-text">没有匹配的模板</view>
     </view>
-  </view>
 
-  <!-- 沉底操作栏 -->
-  <view class="fixed-bar">
-    <button class="btn-sub" hover-class="btn-hover" bindtap="saveImage" disabled="{{!hasCode}}">保存到相册</button>
-    <button class="btn-main" hover-class="btn-hover" bindtap="saveToCloud">{{type==='file'||type==='page'?'上传并存为活码':'存为活码'}}</button>
-  </view>
-
-  <!-- 模板底部弹层(原生半屏交互) -->
-  <view class="mask {{tplSheet?'show':''}}" bindtap="closeTemplates" catchtouchmove="noop"></view>
-  <view class="sheet {{tplSheet?'show':''}}" catchtouchmove="noop">
-    <view class="sheet-bar"></view>
-    <view class="sheet-title">从模板开始</view>
-    <scroll-view scroll-y class="sheet-list">
-      <view class="cell sheet-cell" hover-class="cell-hover"
-        wx:for="{{templates}}" wx:key="id" data-id="{{item.id}}" bindtap="applyTemplateFromSheet">
-        <view class="sheet-icon">{{item.icon}}</view>
+    <!-- 我的模板删除入口 -->
+    <view wx:if="{{tplSource==='my'&&tplList.length}}" class="card tpl-my-list">
+      <view class="cell" wx:for="{{tplList}}" wx:key="id">
+        <view class="ic c-gold">{{item.icon}}</view>
         <view class="cell-main">
           <view class="cell-title">{{item.name}}</view>
           <view class="cell-sub">{{item.desc}}</view>
         </view>
+        <view class="btn-mini green" data-id="{{item.id}}" catchtap="applyTplItem">套用</view>
+        <view class="btn-mini danger tpl-del" data-id="{{item.id}}" catchtap="removeMyTpl">删除</view>
+      </view>
+    </view>
+  </block>
+
+  <!-- ===== 解码 ===== -->
+  <block wx:elif="{{tab==='decode'}}">
+    <view class="card">
+      <view class="card-title">识别二维码图片</view>
+      <view class="file-pick" hover-class="cell-hover" bindtap="chooseDecodeImage">
+        <view class="ic c-blue">🔍</view>
+        <view class="cell-main">
+          <view class="cell-title">选择相册图片</view>
+          <view class="cell-sub">识别图片中的二维码内容</view>
+        </view>
         <view class="cell-arrow">›</view>
       </view>
-      <view class="safe-bottom"></view>
-    </scroll-view>
+      <view wx:if="{{decodeBusy}}" class="decode-status">
+        <image wx:if="{{decodeImg}}" class="decode-img" src="{{decodeImg}}" mode="aspectFit" />
+        <view class="muted center">识别中...</view>
+      </view>
+    </view>
+
+    <view wx:if="{{decodeResult}}" class="card">
+      <view class="card-title">识别结果{{decodeIsUrl?'(网址)':''}}</view>
+      <view class="decode-result">{{decodeResult}}</view>
+      <view class="btn-row">
+        <button class="btn-mini" hover-class="btn-hover" bindtap="copyDecode">复制内容</button>
+        <button wx:if="{{decodeIsUrl}}" class="btn-mini" hover-class="btn-hover" bindtap="openDecode">打开链接</button>
+      </view>
+      <view class="muted decode-tip">已自动存入「首页-扫过的码」</view>
+    </view>
+  </block>
+
+  <!-- ===== 生成结果(canvas 常驻,占位层覆盖) ===== -->
+  <view class="qr-hero" hidden="{{tab==='tpl'||tab==='decode'}}">
+    <canvas type="2d" id="qrCanvas" class="qr-hero-canvas"></canvas>
+    <view wx:if="{{!hasCode}}" class="qr-placeholder">
+      <view class="qr-placeholder-icon">⬜</view>
+      <view class="qr-placeholder-text">填写内容后点击「生成二维码」</view>
+    </view>
+    <view wx:else class="qr-hero-actions">
+      <button class="btn-sub" hover-class="btn-hover" bindtap="saveImage">保存到相册</button>
+      <button class="btn-main" hover-class="btn-hover" bindtap="saveToCloud">存为活码</button>
+    </view>
+    <view wx:if="{{savedUrl}}" class="res-link" bindtap="copyLink">活码链接:{{savedUrl}}(点击复制)</view>
+  </view>
+
+  <!-- 样式(默认折叠) -->
+  <view wx:if="{{tab==='text'||tab==='url'}}" class="card">
+    <view class="row-between fold-head" bindtap="toggleStyle">
+      <view class="cell-title">样式设置</view>
+      <view class="muted">{{styleFold?'收起':'颜色 / 容错级别 ▾'}}</view>
+    </view>
+    <block wx:if="{{styleFold}}">
+      <view class="field"><view class="field-label">码色</view>
+        <view class="chip-row">
+          <view wx:for="{{fgColors}}" wx:key="*this" class="color-dot {{style.fgColor===item?'sel':''}}" style="background:{{item}}" data-c="{{item}}" bindtap="setFg"></view>
+        </view>
+      </view>
+      <view class="field"><view class="field-label">容错级别</view>
+        <view class="chip-row">
+          <view wx:for="{{ecLevels}}" wx:key="*this" class="chip chip-sm {{style.ecLevel===item?'active':''}}" data-e="{{item}}" bindtap="setEc">{{item}}</view>
+        </view>
+      </view>
+    </block>
   </view>
 </view>

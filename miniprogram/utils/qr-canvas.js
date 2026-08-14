@@ -1,5 +1,8 @@
 const qrcode = require('qrcode-generator')
 
+// 默认 stringToBytes 按 charCode 截断,中文会变乱码 —— 切到库内置 UTF-8 编码
+qrcode.stringToBytes = qrcode.stringToBytesFuncs['UTF-8']
+
 /**
  * 在 canvas 2d 节点上绘制二维码(方形码点,一期不支持 Logo/圆点)。
  * @param {Object} canvas SelectorQuery 获取的 canvas node

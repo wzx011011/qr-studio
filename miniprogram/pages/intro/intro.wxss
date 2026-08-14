@@ -1,0 +1,21 @@
+.intro-head {
+  padding: 48rpx 32rpx;
+}
+.intro-logo {
+  width: 110rpx;
+  height: 110rpx;
+  border-radius: 26rpx;
+  background: #07c160;
+  color: #fff;
+  font-size: 56rpx;
+  font-weight: 700;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  margin: 0 auto 20rpx;
+}
+.intro-title {
+  font-size: 36rpx;
+  font-weight: 700;
+  margin-bottom: 8rpx;
+}

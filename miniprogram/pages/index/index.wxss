@@ -1,211 +1,246 @@
-/* 预览主区 */
-.qr-hero {
-  position: relative;
+/* 生码页(草料式顶部标签 + 卡片流) */
+.typebar-scroll {
   background: #fff;
-  border-radius: 28rpx;
-  min-height: 520rpx;
-  display: flex;
-  align-items: center;
-  justify-content: center;
+  border-radius: 24rpx;
   margin-bottom: 24rpx;
-  padding: 40rpx;
-  box-sizing: border-box;
+  width: 100%;
+  white-space: nowrap;
+}
+.typebar {
+  display: flex;
+  padding: 0 12rpx;
+}
+.chip-sm {
+  padding: 8rpx 22rpx;
+  font-size: 24rpx;
 }
 
+/* 表单卡 */
+.form-card {
+  padding-bottom: 32rpx;
+}
+.tpl-chip-row {
+  padding: 24rpx 0 0;
+}
+.link-danger {
+  font-size: 24rpx;
+  color: #8a8f99;
+}
+.btn-row {
+  display: flex;
+  gap: 16rpx;
+  margin: 20rpx 0 8rpx;
+}
+.btn-row .btn-mini {
+  flex: 1;
+}
+.gen-btn {
+  margin-top: 24rpx;
+  width: 100%;
+}
+
+/* 表单模板字段预览 */
+.form-fields {
+  border-top: 1rpx solid #f0f1f4;
+  padding-top: 12rpx;
+}
+.form-field-item {
+  padding: 14rpx 0;
+  justify-content: space-between;
+}
+.form-field-label {
+  font-size: 28rpx;
+}
+.form-tip {
+  margin-top: 8rpx;
+}
+
+/* 生成结果区 */
+.qr-hero {
+  background: #fff;
+  border-radius: 24rpx;
+  padding: 32rpx;
+  margin-bottom: 24rpx;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+}
 .qr-hero-canvas {
-  width: 440rpx;
-  height: 440rpx;
+  width: 460rpx;
+  height: 460rpx;
 }
-
 .qr-placeholder {
-  position: absolute;
-  inset: 0;
+  height: 300rpx;
   display: flex;
   flex-direction: column;
   align-items: center;
   justify-content: center;
-  background: #fff;
-  color: #b8bdc7;
+  margin: 40rpx 0;
 }
-
 .qr-placeholder-icon {
   font-size: 96rpx;
+  color: #e2e4ea;
 }
-
 .qr-placeholder-text {
+  color: #a9aeb8;
   font-size: 26rpx;
-  margin-top: 20rpx;
-  line-height: 1.7;
+  margin-top: 16rpx;
 }
-
-/* 类型选择:2 列大卡片 */
-.type-grid {
+.qr-hero-actions {
   display: flex;
-  flex-wrap: wrap;
   gap: 20rpx;
-  margin-bottom: 24rpx;
+  width: 100%;
+  margin-top: 8rpx;
 }
-
-.type-card {
-  width: calc(50% - 10rpx);
-  background: #fff;
-  border-radius: 24rpx;
-  padding: 28rpx;
-  box-sizing: border-box;
-  border: 3rpx solid transparent;
+.qr-hero-actions .btn-sub,
+.qr-hero-actions .btn-main {
+  flex: 1;
 }
-
-.type-card.active {
-  border-color: #4c6ef5;
-  background: #f7f9ff;
-}
-
-.card-hover {
-  opacity: 0.8;
-}
-
-.type-icon {
-  width: 84rpx;
-  height: 84rpx;
-  border-radius: 22rpx;
-  display: flex;
-  align-items: center;
-  justify-content: center;
-  font-size: 42rpx;
-  margin-bottom: 16rpx;
-}
-
-.c-blue {
-  background: rgba(76, 110, 245, 0.12);
-}
-
-.c-green {
-  background: rgba(7, 193, 96, 0.12);
-}
-
-.c-orange {
-  background: rgba(250, 161, 22, 0.14);
-}
-
-.c-gray {
-  background: #f0f1f4;
-}
-
-.c-purple {
-  background: rgba(114, 46, 209, 0.1);
-}
-
-.type-name {
-  font-size: 30rpx;
-  font-weight: 600;
-}
-
-.type-card.active .type-name {
-  color: #4c6ef5;
-}
-
-.type-desc {
+.res-link {
+  margin-top: 20rpx;
   font-size: 22rpx;
   color: #8a8f99;
-  margin-top: 6rpx;
+  text-align: center;
+  word-break: break-all;
 }
 
-/* 表单 */
-.form-card {
-  padding-bottom: 16rpx;
+/* 样式折叠 */
+.fold-head {
+  padding: 26rpx 0;
 }
 
-.chip-sm {
-  padding: 8rpx 26rpx;
-  font-size: 24rpx;
-}
-
+/* 文件/媒体选择 */
 .file-pick {
   display: flex;
   align-items: center;
-  background: #f6f7f9;
-  border-radius: 16rpx;
-  padding: 28rpx;
-}
-
-.file-pick-icon {
-  font-size: 48rpx;
-  margin-right: 24rpx;
-}
-
-/* 模板底部弹层 */
-.mask {
-  position: fixed;
-  inset: 0;
-  background: rgba(0, 0, 0, 0.5);
-  opacity: 0;
-  visibility: hidden;
-  transition: all 0.25s;
-  z-index: 90;
-}
-
-.mask.show {
-  opacity: 1;
-  visibility: visible;
-}
-
-.sheet {
-  position: fixed;
-  left: 0;
-  right: 0;
-  bottom: 0;
-  background: #fff;
-  border-radius: 32rpx 32rpx 0 0;
-  transform: translateY(100%);
-  transition: transform 0.25s ease-out;
-  z-index: 91;
-  padding-bottom: env(safe-area-inset-bottom);
-}
-
-.sheet.show {
-  transform: translateY(0);
-}
-
-.sheet-bar {
-  width: 72rpx;
-  height: 8rpx;
-  border-radius: 4rpx;
-  background: #e2e4ea;
-  margin: 20rpx auto 0;
-}
-
-.sheet-title {
-  font-size: 32rpx;
-  font-weight: 600;
-  padding: 24rpx 32rpx 8rpx;
-}
-
-.sheet-list {
-  max-height: 56vh;
-  padding: 0 32rpx;
-}
-
-.sheet-cell {
   padding: 24rpx 0;
+  border-bottom: 1rpx solid #f0f1f4;
+  margin-bottom: 8rpx;
 }
 
-.sheet-icon {
-  width: 76rpx;
-  height: 76rpx;
-  border-radius: 20rpx;
-  background: #f6f7f9;
+/* 图片九宫格 */
+.img-grid {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 16rpx;
+  padding: 16rpx 0;
+}
+.img-cell {
+  position: relative;
+  width: 200rpx;
+  height: 200rpx;
+}
+.img-thumb {
+  width: 100%;
+  height: 100%;
+  border-radius: 16rpx;
+}
+.img-del {
+  position: absolute;
+  top: -12rpx;
+  right: -12rpx;
+  width: 44rpx;
+  height: 44rpx;
+  border-radius: 50%;
+  background: #fa5151;
+  color: #fff;
+  font-size: 24rpx;
   display: flex;
   align-items: center;
   justify-content: center;
-  font-size: 38rpx;
-  margin-right: 24rpx;
-  flex-shrink: 0;
 }
 
-.safe-bottom {
-  height: 32rpx;
+/* 模板库 */
+.tpl-seg {
+  margin-bottom: 24rpx;
+}
+.tpl-search {
+  margin: 24rpx 0 8rpx;
+}
+.tpl-search-input {
+  flex: 1;
+}
+.cat-scroll {
+  width: 100%;
+  white-space: nowrap;
+  padding-bottom: 20rpx;
+}
+.cat-row {
+  display: inline-flex;
+  gap: 16rpx;
+}
+.tpl-actions {
+  padding: 0 8rpx 20rpx;
+}
+.tpl-grid {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 20rpx;
+}
+.tpl-card {
+  width: calc(50% - 10rpx);
+  background: #fff;
+  border-radius: 24rpx;
+  padding: 28rpx 24rpx;
+  box-sizing: border-box;
+  display: flex;
+  flex-direction: column;
+}
+.tpl-card-head {
+  display: flex;
+  align-items: center;
+}
+.tpl-card-icon {
+  font-size: 44rpx;
+  margin-right: 12rpx;
+}
+.tpl-card-name {
+  font-size: 30rpx;
+  font-weight: 600;
+}
+.tpl-card-desc {
+  font-size: 24rpx;
+  color: #8a8f99;
+  margin-top: 12rpx;
+  flex: 1;
+}
+.tpl-card-foot {
+  display: flex;
+  justify-content: space-between;
+  margin-top: 16rpx;
+}
+.tpl-card-use {
+  font-size: 22rpx;
+  color: #07c160;
+}
+.tpl-my-list {
+  margin-top: 24rpx;
+}
+.tpl-del {
+  margin-left: 12rpx;
 }
 
-.cell-hover {
-  background: #f7f8fa;
+/* 解码 */
+.decode-status {
+  padding: 24rpx 0;
+  display: flex;
+  flex-direction: column;
+  gap: 16rpx;
+}
+.decode-img {
+  width: 320rpx;
+  height: 320rpx;
+  margin: 0 auto;
+  border-radius: 16rpx;
+}
+.decode-result {
+  background: #f6f7f9;
+  border-radius: 16rpx;
+  padding: 24rpx;
+  font-size: 26rpx;
+  word-break: break-all;
+  margin: 12rpx 0 20rpx;
+}
+.decode-tip {
+  margin-top: 16rpx;
 }

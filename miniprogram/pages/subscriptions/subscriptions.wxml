@@ -1,0 +1,23 @@
+<view class="page page-no-bar">
+  <view wx:if="{{loading}}" class="empty"><view class="empty-text">加载中...</view></view>
+
+  <view wx:elif="{{items.length}}" class="card">
+    <view class="cell" wx:for="{{items}}" wx:key="id" data-id="{{item.id}}" bindtap="openCode">
+      <view class="ic c-gold">⭐</view>
+      <view class="cell-main">
+        <view class="cell-title row">
+          <text>{{item.title}}</text>
+          <view wx:if="{{item.hasTask}}" class="tag">周期任务</view>
+        </view>
+        <view class="cell-sub">累计扫码 {{item.scanCount}} 次</view>
+      </view>
+      <view class="btn-mini danger" data-id="{{item.id}}" catchtap="unsub">取消订阅</view>
+    </view>
+  </view>
+
+  <view wx:else class="empty">
+    <view class="empty-icon">⭐</view>
+    <view class="empty-text">还没有订阅任何码</view>
+    <view class="empty-text">在码详情页点「订阅」可跟踪扫码动态</view>
+  </view>
+</view>

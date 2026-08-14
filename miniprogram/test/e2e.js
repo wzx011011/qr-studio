@@ -175,17 +175,17 @@ async function main() {
   let token = ''
   let createdId = ''
 
-  await step('T1 生成页渲染', async () => {
-    console.log('【T1 生成页渲染】')
+  await step('T1 生码页渲染(7 横标签)', async () => {
+    console.log('【T1 生码页渲染】')
     await reLaunch('/pages/index/index')
     const idx = await waitRoute('pages/index/index')
-    ok('模板库加载(8 个模板)', idx.d.templates && idx.d.templates.length === 8, idx.d.templates && idx.d.templates.length)
-    ok('类型含图文 page', (idx.d.types || []).some((t) => t.key === 'page'))
+    ok('顶部 7 个标签', idx.d.tabs && idx.d.tabs.length === 7, idx.d.tabs && idx.d.tabs.length)
+    ok('默认文本标签 + 模板库已加载', idx.d.tab === 'text' && idx.d.tplList.length >= 5, { tab: idx.d.tab, n: idx.d.tplList.length })
   })
 
   await step('T2 生成二维码', async () => {
     console.log('【T2 生成二维码】')
-    await callPage('selectType', { currentTarget: { dataset: { key: 'text' } } })
+    await callPage('switchTypeTab', { currentTarget: { dataset: { tab: 'text' } } })
     await setPageData({ 'content.text': 'E2E-UI-测试文本' })
     await callPage('computeAndRender')
     await delay(800)
@@ -194,21 +194,20 @@ async function main() {
 
   await step('T3 模板套用', async () => {
     console.log('【T3 模板库】')
-    await callPage('applyTemplate', { currentTarget: { dataset: { id: 'wifi' } } })
+    await callPage('applyTemplateById', 'wifi')
     await delay(400)
     const tpl = (await cur()).d
-    ok('套用 WiFi 模板切换类型', tpl.type === 'wifi' && tpl.activeTpl === 'wifi', { type: tpl.type })
+    ok('套用 WiFi 模板切换类型', tpl.type === 'wifi' && tpl.typeLabel === 'WiFi', { type: tpl.type })
   })
 
   await step('T4 扫码与历史页', async () => {
     console.log('【T4 扫码与历史页】')
-    await T(mp.switchTab('/pages/scan/scan'), '切扫码页')
+    await reLaunch('/pages/scan/scan')
     const scan = await waitRoute('pages/scan/scan')
     ok('扫码页渲染', scan.d.result === '')
-    await navTo('/pages/history/history')
+    await reLaunch('/pages/history/history')
     const hist = await waitRoute('pages/history/history')
     ok('历史页渲染(tab=all)', hist.d.tab === 'all')
-    // 不做 navBack:automator 的返回+switchTab 组合不稳,后续步骤统一 reLaunch 重置栈
   })
 
   await step('T5 登录门槛', async () => {
@@ -237,7 +236,7 @@ async function main() {
     if (!token) return console.log('  (跳过:未登录)')
     await reLaunch('/pages/index/index')
     await waitRoute('pages/index/index')
-    await callPage('selectType', { currentTarget: { dataset: { key: 'url' } } })
+    await callPage('switchTypeTab', { currentTarget: { dataset: { tab: 'url' } } })
     await setPageData({ 'content.url': 'e2e.example.com/ui-test' })
     await callPage('saveToCloud')
     let saved = ''
@@ -261,13 +260,53 @@ async function main() {
     await waitRoute('pages/codes/codes')
     await delay(1000)
     const cd = (await cur()).d
-    ok('我的页已登录且列表加载', cd.logged === true && Array.isArray(cd.codes), { logged: cd.logged })
+    ok('全部活码页已登录且列表加载', cd.logged === true && Array.isArray(cd.codes), { logged: cd.logged })
     await callPage('goBoard')
     await waitRoute('pages/stats-board/stats-board')
     await delay(1200)
     const bd = (await cur()).d
     ok('看板:总数与累计扫码为数字', typeof bd.totalScans === 'number' && Array.isArray(bd.codes), { total: bd.totalScans })
     await T(mp.navigateBack(), '返回')
+  })
+
+  await step('T9 首页(品牌头+宫格+扫过的码)', async () => {
+    console.log('【T9 首页】')
+    await reLaunch('/pages/home/home')
+    const hd = await waitRoute('pages/home/home')
+    ok('功能 4 宫格 + 场景 8 宫格', hd.d.funcs.length === 4 && hd.d.scenes.length === 8, { f: hd.d.funcs.length, s: hd.d.scenes.length })
+    ok('扫过的码子标签默认 scan', hd.d.subtab === 'scan' && Array.isArray(hd.d.scanItems))
+  })
+
+  await step('T10 工作台(12 入口 + 实时汇总)', async () => {
+    console.log('【T10 工作台】')
+    await reLaunch('/pages/work/work')
+    const wd = await waitRoute('pages/work/work')
+    await delay(1200)
+    const wd2 = (await cur()).d
+    ok('12 个功能 cell', wd.d.cells.length === 12, wd.d.cells && wd.d.cells.length)
+    ok('汇总已加载且活码数>=1', wd2.loaded === true && wd2.summary.codeCount >= 1, wd2.summary)
+  })
+
+  await step('T11 工作台新 API(通知/订阅/审批)', async () => {
+    console.log('【T11 工作台新 API(真实后端)】')
+    if (!token) return console.log('  (跳过:未登录)')
+    const unread = await mpRequest('GET', 'https://qr.5945.top/api/notifications/unread-count')
+    ok('通知未读数接口 200', unread.status === 200 && typeof unread.data.count === 'number', unread)
+    if (createdId) {
+      const sub = await mpRequest('POST', 'https://qr.5945.top/api/subscriptions', { codeId: createdId })
+      ok('订阅接口 200', sub.status === 200, sub)
+      const unsub = await mpRequest('DELETE', 'https://qr.5945.top/api/subscriptions/' + createdId)
+      ok('取消订阅 200', unsub.status === 200, unsub)
+      const summary = await mpRequest('GET', 'https://qr.5945.top/api/work/summary')
+      ok('工作台汇总 200 且码数>=1', summary.status === 200 && summary.data.codeCount >= 1, summary.data)
+    }
+  })
+
+  await step('T12 「我」页', async () => {
+    console.log('【T12 我页】')
+    await reLaunch('/pages/me/me')
+    const md = await waitRoute('pages/me/me')
+    ok('已登录展示用户', !!md.d.user, md.d.user)
   })
 
   // ===== 清理测试活码 =====

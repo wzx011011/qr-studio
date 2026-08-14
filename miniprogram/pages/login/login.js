@@ -13,7 +13,7 @@ Page({
         wx.showToast({ title: '登录成功', icon: 'success' })
         const pages = getCurrentPages()
         if (pages.length > 1) wx.navigateBack()
-        else wx.switchTab({ url: '/pages/index/index' })
+        else wx.switchTab({ url: '/pages/home/home' })
       })
       .catch((err) => {
         wx.showToast({ title: (err && err.message) || '登录失败', icon: 'none' })

@@ -1,0 +1,21 @@
+<view class="page page-no-bar">
+  <view class="card">
+    <view class="card-title">名片信息</view>
+    <view class="field"><view class="field-label">姓名</view><input class="field-input" placeholder="必填" value="{{vcard.name}}" data-f="name" bindinput="onInput" /></view>
+    <view class="field"><view class="field-label">电话</view><input class="field-input" type="number" value="{{vcard.phone}}" data-f="phone" bindinput="onInput" /></view>
+    <view class="field"><view class="field-label">公司/组织</view><input class="field-input" value="{{vcard.org}}" data-f="org" bindinput="onInput" /></view>
+    <view class="field"><view class="field-label">职位</view><input class="field-input" value="{{vcard.title}}" data-f="title" bindinput="onInput" /></view>
+    <view class="field"><view class="field-label">邮箱</view><input class="field-input" value="{{vcard.email}}" data-f="email" bindinput="onInput" /></view>
+    <view class="field"><view class="field-label">地址</view><input class="field-input" value="{{vcard.address}}" data-f="address" bindinput="onInput" /></view>
+  </view>
+
+  <view class="card center-card">
+    <canvas type="2d" id="cardCanvas" class="card-canvas"></canvas>
+    <view wx:if="{{!hasCode}}" class="muted">填写姓名/电话后自动生成名片码</view>
+    <view wx:if="{{savedUrl}}" class="muted card-url">活码链接:{{savedUrl}}</view>
+    <view class="card-btns">
+      <button class="btn-sub" hover-class="btn-hover" bindtap="saveImage" disabled="{{!hasCode}}">保存到相册</button>
+      <button class="btn-main" hover-class="btn-hover" bindtap="saveLive">存为活码</button>
+    </view>
+  </view>
+</view>

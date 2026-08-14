@@ -3,6 +3,7 @@ import { db } from '../db'
 import type { QrCode } from '../db/schema'
 import { generateId } from '../lib/share-code'
 import { sendNotifyMail, mailEnabled } from '../lib/mail'
+import { bumpScanNotification, pushNotification } from './notifications'
 
 export const shareRoutes: FastifyPluginAsync = async (app) => {
   // 公开:获取码内容(扫码落地页数据)
@@ -110,6 +111,8 @@ export const shareRoutes: FastifyPluginAsync = async (app) => {
       ip,
     )
     db.prepare('UPDATE qr_codes SET scanCount = scanCount + 1 WHERE id = ?').run(row.id)
+    // 应用内通知(工作台「通知列表」):按码×天聚合
+    bumpScanNotification(row.id)
     const u = db.prepare('SELECT scanCount FROM qr_codes WHERE id = ?').get(row.id) as unknown as
       | { scanCount: number }
       | undefined
@@ -156,6 +159,26 @@ export const shareRoutes: FastifyPluginAsync = async (app) => {
       JSON.stringify(data),
       (req.headers['user-agent'] as string) || null,
     )
+
+    // 应用内通知:新提交推给码属主(工作台「通知列表」)
+    {
+      const owner = db
+        .prepare(
+          'SELECT q.title, q.ownerUserId FROM qr_codes q JOIN users u ON u.id = q.ownerUserId WHERE q.id = ?',
+        )
+        .get(row.id) as { title: string | null; ownerUserId: string } | undefined
+      if (owner) {
+        const t = owner.title || '表单'
+        const firstVal = Object.values(data)[0]
+        pushNotification(
+          owner.ownerUserId,
+          'record',
+          `「${t}」收到新表单提交`,
+          firstVal != null ? String(firstVal).slice(0, 40) : '点击查看详情',
+          row.id,
+        )
+      }
+    }
 
     // 通知钩子: 新提交给码属主发邮件(仅付费用户 + 有效邮箱 + SMTP已配置;失败不阻断提交)
     if (mailEnabled()) {

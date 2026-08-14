@@ -2,5 +2,5 @@
   "usingComponents": {
     "block-editor": "/components/block-editor/block-editor"
   },
-  "navigationBarTitleText": "生成"
+  "navigationBarTitleText": "生码"
 }

@@ -1,0 +1,14 @@
+.plan-fees {
+  padding: 12rpx 0;
+}
+.fee {
+  font-size: 26rpx;
+  color: #35383e;
+  padding: 8rpx 0;
+}
+.plan-price {
+  font-size: 40rpx;
+  font-weight: 700;
+  color: #07c160;
+  padding: 12rpx 0 20rpx;
+}

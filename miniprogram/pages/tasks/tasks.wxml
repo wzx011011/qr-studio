@@ -1,0 +1,41 @@
+<view class="page page-no-bar">
+  <view wx:if="{{loading}}" class="empty"><view class="empty-text">加载中...</view></view>
+
+  <block wx:else>
+    <view class="section-head">
+      <view class="section-title">当前周期任务</view>
+    </view>
+    <view wx:if="{{tasks.length}}" class="card">
+      <view class="cell" hover-class="cell-hover" wx:for="{{tasks}}" wx:key="id" data-id="{{item.id}}" bindtap="openCode">
+        <view class="ic c-orange">📅</view>
+        <view class="cell-main">
+          <view class="cell-title row">
+            <text>{{item.title}}</text>
+            <view class="tag {{item.state==='已完成'?'':'orange'}}">{{item.state}}</view>
+          </view>
+          <view class="cell-sub">{{item.freq}} · 本周期已提交 {{item.done}}/{{item.expected}}</view>
+        </view>
+        <view class="cell-arrow">›</view>
+      </view>
+    </view>
+    <view wx:else class="empty">
+      <view class="empty-icon">📅</view>
+      <view class="empty-text">还没有周期任务,从下方给活码设置频率</view>
+    </view>
+
+    <view class="section-head">
+      <view class="section-title">全部活码</view>
+    </view>
+    <view class="card">
+      <view class="cell" hover-class="cell-hover" wx:for="{{codes}}" wx:key="id" data-id="{{item.id}}" bindtap="setFreq">
+        <view class="ic c-green">🏷️</view>
+        <view class="cell-main">
+          <view class="cell-title">{{item.title}}</view>
+          <view class="cell-sub">{{item.taskFreq ? '当前:' + item.freqLabel + ' · 已提交 ' + item.done : '未设置周期任务,点击设置'}}</view>
+        </view>
+        <view class="cell-value">{{item.taskFreq ? '修改' : '设置'}}</view>
+        <view class="cell-arrow">›</view>
+      </view>
+    </view>
+  </block>
+</view>

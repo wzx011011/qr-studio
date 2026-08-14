@@ -1,0 +1,37 @@
+<view class="page page-no-bar">
+  <view class="card">
+    <view class="cell">
+      <view class="ic c-green">📈</view>
+      <view class="cell-main">
+        <view class="cell-title">扫码统计提醒</view>
+        <view class="cell-sub">活码被扫码时通知(按码按天聚合)</view>
+      </view>
+      <switch checked="{{scanNotify}}" color="#07c160" data-k="scanNotify" bindchange="toggle" />
+    </view>
+    <view class="cell">
+      <view class="ic c-blue">📋</view>
+      <view class="cell-main">
+        <view class="cell-title">表单提交通知</view>
+        <view class="cell-sub">收到新表单提交时通知</view>
+      </view>
+      <switch checked="{{recordNotify}}" color="#07c160" data-k="recordNotify" bindchange="toggle" />
+    </view>
+  </view>
+
+  <view class="card">
+    <view class="cell" hover-class="cell-hover" bindtap="requestWxPush">
+      <view class="ic c-purple">💬</view>
+      <view class="cell-main">
+        <view class="cell-title">推送到微信「服务通知」</view>
+        <view class="cell-sub">需在管理后台申领订阅消息模板</view>
+      </view>
+      <view class="cell-value">前往</view>
+      <view class="cell-arrow">›</view>
+    </view>
+  </view>
+
+  <view class="card">
+    <view class="card-title">说明</view>
+    <view class="ns-tip">应用内通知实时生效:可在「工作台-通知列表」查看。推送到微信服务通知需个人主体在小程序管理后台申领订阅消息模板 ID,配置后即可送达。</view>
+  </view>
+</view>

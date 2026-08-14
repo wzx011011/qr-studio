@@ -162,7 +162,7 @@ async function main() {
               !!wx.getStorageSync('qr-studio-token') &&
               !!wx.getStorageSync('qr-studio-user') &&
               current &&
-              current.route === 'pages/index/index',
+              current.route === 'pages/home/home',
             token: !!wx.getStorageSync('qr-studio-token'),
             user: !!wx.getStorageSync('qr-studio-user'),
             route: current && current.route,
@@ -187,7 +187,7 @@ async function main() {
     '等待登录页面流程',
   )
   console.log('③ 登录页面流程:', JSON.stringify(pageLoginResult))
-  if (!pageLoginResult || !pageLoginResult.ok || pageLoginResult.route !== 'pages/index/index') {
+  if (!pageLoginResult || !pageLoginResult.ok || pageLoginResult.route !== 'pages/home/home') {
     throw new Error('登录页面流程失败: ' + JSON.stringify(pageLoginResult))
   }
 

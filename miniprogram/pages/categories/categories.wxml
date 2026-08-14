@@ -1,0 +1,9 @@
+<view class="page page-no-bar">
+  <view class="cat-grid">
+    <view class="cat-cell" hover-class="cell-hover" wx:for="{{cats}}" wx:key="key" data-key="{{item.key}}" bindtap="openCat">
+      <view class="cat-icon">{{item.icon}}</view>
+      <view class="cat-name">{{item.key}}</view>
+      <view class="cat-count">{{item.count}} 套模板</view>
+    </view>
+  </view>
+</view>

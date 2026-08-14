@@ -1,0 +1,65 @@
+<view class="page page-no-bar">
+  <view class="card">
+    <view class="search-box">
+      <text class="search-icon">🔍</text>
+      <input class="s-input" placeholder="搜索模板 / 我的活码 / 扫码历史" focus value="{{keyword}}" bindinput="onInput" bindconfirm="doSearch" confirm-type="search" />
+    </view>
+    <view class="seg s-seg">
+      <view class="seg-item {{scope==='tpl'?'active':''}}" data-s="tpl" bindtap="setScope">模板</view>
+      <view class="seg-item {{scope==='codes'?'active':''}}" data-s="codes" bindtap="setScope">我的活码</view>
+      <view class="seg-item {{scope==='history'?'active':''}}" data-s="history" bindtap="setScope">扫码历史</view>
+    </view>
+  </view>
+
+  <block wx:if="{{scope==='tpl'}}">
+    <view class="card" wx:if="{{tplResults.length}}">
+      <view class="cell" hover-class="cell-hover" wx:for="{{tplResults}}" wx:key="id" data-id="{{item.id}}" bindtap="applyTpl">
+        <view class="ic c-green">{{item.icon}}</view>
+        <view class="cell-main">
+          <view class="cell-title">{{item.name}}</view>
+          <view class="cell-sub">{{item.desc}} · {{item.cat}}</view>
+        </view>
+        <view class="cell-value">套用</view>
+        <view class="cell-arrow">›</view>
+      </view>
+    </view>
+    <view wx:elif="{{searched}}" class="empty">
+      <view class="empty-icon">🗂️</view>
+      <view class="empty-text">没有匹配的模板</view>
+    </view>
+  </block>
+
+  <block wx:elif="{{scope==='codes'}}">
+    <view class="card" wx:if="{{codeResults.length}}">
+      <view class="cell" hover-class="cell-hover" wx:for="{{codeResults}}" wx:key="id" data-id="{{item.id}}" bindtap="openCode">
+        <view class="ic c-blue">🏷️</view>
+        <view class="cell-main">
+          <view class="cell-title">{{item.title || item.shareCode}}</view>
+          <view class="cell-sub">已扫 {{item.scanCount || 0}} 次</view>
+        </view>
+        <view class="cell-arrow">›</view>
+      </view>
+    </view>
+    <view wx:elif="{{searched}}" class="empty">
+      <view class="empty-icon">🏷️</view>
+      <view class="empty-text">没有匹配的活码</view>
+    </view>
+  </block>
+
+  <block wx:else>
+    <view class="card" wx:if="{{historyResults.length}}">
+      <view class="cell" hover-class="cell-hover" wx:for="{{historyResults}}" wx:key="ts" data-idx="{{index}}" bindtap="copyHistory">
+        <view class="ic c-gray">{{item.shareCode ? '🏷️' : '📄'}}</view>
+        <view class="cell-main">
+          <view class="cell-title">{{item.title || (item.text || '').slice(0, 20) || '扫码记录'}}</view>
+          <view class="cell-sub">{{item.typeLabel}}</view>
+        </view>
+        <view class="cell-value">复制</view>
+      </view>
+    </view>
+    <view wx:elif="{{searched}}" class="empty">
+      <view class="empty-icon">🕘</view>
+      <view class="empty-text">没有匹配的历史</view>
+    </view>
+  </block>
+</view>

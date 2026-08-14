@@ -1,0 +1,28 @@
+<view class="page page-no-bar">
+  <view class="card">
+    <view class="card-title">常见问题</view>
+    <view class="cell" hover-class="cell-hover" wx:for="{{faqs}}" wx:key="id" data-id="{{item.id}}" bindtap="toggle">
+      <view class="cell-main">
+        <view class="cell-title">{{item.q}}</view>
+        <view wx:if="{{item.open}}" class="cell-sub help-a">{{item.a}}</view>
+      </view>
+      <view class="cell-arrow">{{item.open ? '收起' : '展开'}}</view>
+    </view>
+  </view>
+
+  <view class="card">
+    <view class="card-title">关于码力</view>
+    <view class="cell">
+      <view class="cell-main"><view class="cell-title">版本</view></view>
+      <view class="cell-value">1.1.0</view>
+    </view>
+    <view class="cell">
+      <view class="cell-main"><view class="cell-title">服务域名</view></view>
+      <view class="cell-value">qr.5945.top</view>
+    </view>
+    <view class="cell">
+      <view class="cell-main"><view class="cell-title">网页版</view></view>
+      <view class="cell-value">https://qr.5945.top</view>
+    </view>
+  </view>
+</view>

@@ -1,0 +1,6 @@
+.s-input {
+  flex: 1;
+}
+.s-seg {
+  margin-top: 24rpx;
+}

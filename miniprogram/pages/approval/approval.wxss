@@ -1,0 +1,28 @@
+.a-seg {
+  margin-bottom: 24rpx;
+}
+.a-head {
+  padding: 24rpx 0 8rpx;
+}
+.a-pair {
+  display: flex;
+  padding: 10rpx 0;
+  font-size: 26rpx;
+}
+.a-label {
+  color: #8a8f99;
+  width: 180rpx;
+  flex-shrink: 0;
+}
+.a-value {
+  flex: 1;
+  word-break: break-all;
+}
+.a-actions {
+  display: flex;
+  gap: 16rpx;
+  padding: 16rpx 0 24rpx;
+}
+.a-actions .btn-mini {
+  flex: 1;
+}

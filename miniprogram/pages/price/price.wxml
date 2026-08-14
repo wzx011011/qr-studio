@@ -1,0 +1,37 @@
+<view class="page page-no-bar">
+  <view class="card">
+    <view class="card-title">免费版(当前)</view>
+    <view class="plan-fees">
+      <view class="fee">✓ 活码数量不限</view>
+      <view class="fee">✓ 表单记录与数据看板</view>
+      <view class="fee">✓ 扫码历史云端同步</view>
+      <view class="fee">✓ 50 个/次批量生成</view>
+    </view>
+    <view class="plan-price">￥0 <text class="muted">/ 永久</text></view>
+    <button class="btn-mini" disabled>当前版本</button>
+  </view>
+
+  <view class="card">
+    <view class="card-title">个人版</view>
+    <view class="plan-fees">
+      <view class="fee">✓ 免费版全部功能</view>
+      <view class="fee">✓ 去除页面标识</view>
+      <view class="fee">✓ 单次批量上限 500 个</view>
+      <view class="fee">✓ 扫码邮件提醒</view>
+    </view>
+    <view class="plan-price">￥99 <text class="muted">/ 年</text></view>
+    <button class="btn-main" hover-class="btn-hover" bindtap="upgrade">立即升级</button>
+  </view>
+
+  <view class="card">
+    <view class="card-title">团队版</view>
+    <view class="plan-fees">
+      <view class="fee">✓ 个人版全部功能</view>
+      <view class="fee">✓ 成员协作(码共享)</view>
+      <view class="fee">✓ 单次批量上限 5000 个</view>
+      <view class="fee">✓ 开放 API</view>
+    </view>
+    <view class="plan-price">￥299 <text class="muted">/ 年</text></view>
+    <button class="btn-main" hover-class="btn-hover" bindtap="upgrade">立即升级</button>
+  </view>
+</view>

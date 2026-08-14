@@ -7,6 +7,7 @@
     <view class="total-hero">
       <view class="total-num">{{stats.total}}</view>
       <view class="total-label">累计扫码次数</view>
+      <view class="sub-btn {{subbed?'subbed':''}}" hover-class="btn-hover" bindtap="toggleSub">{{subbed ? '已订阅' : '⭐ 订阅'}}</view>
     </view>
 
     <!-- 趋势 -->

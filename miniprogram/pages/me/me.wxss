@@ -1,0 +1,50 @@
+.me-card {
+  padding: 16rpx 32rpx;
+}
+.me-avatar {
+  width: 96rpx;
+  height: 96rpx;
+  border-radius: 50%;
+  background: #e6e8ec;
+  color: #8a8f99;
+  font-size: 40rpx;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  margin-right: 24rpx;
+  flex-shrink: 0;
+}
+.me-name {
+  font-size: 34rpx;
+  font-weight: 600;
+}
+.plan-card {
+  background: #eaf2ff;
+  border-radius: 24rpx;
+  padding: 28rpx 32rpx;
+  margin-bottom: 24rpx;
+}
+.plan-title {
+  font-size: 32rpx;
+  font-weight: 700;
+  color: #1c3d7a;
+}
+.plan-desc {
+  font-size: 24rpx;
+  color: #5f7db3;
+  margin-top: 8rpx;
+}
+.plan-inner {
+  background: #fff;
+  border-radius: 16rpx;
+  padding: 20rpx 24rpx;
+  margin-top: 20rpx;
+}
+.plan-inner-text {
+  font-size: 24rpx;
+  color: #5c6370;
+  flex: 1;
+}
+.danger-text {
+  color: #fa5151;
+}

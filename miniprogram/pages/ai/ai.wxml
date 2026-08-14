@@ -1,0 +1,38 @@
+<view class="page page-no-bar">
+  <view class="card center ai-head">
+    <view class="ai-icon">✨</view>
+    <view class="ai-title">智能推荐</view>
+    <view class="muted">{{hasData ? '根据你最近的扫码与生成记录推荐' : '多用一用,推荐会更准'}}</view>
+  </view>
+
+  <view class="section-head">
+    <view class="section-title">为你推荐</view>
+  </view>
+  <view class="card">
+    <view class="cell" hover-class="cell-hover" wx:for="{{hot}}" wx:key="id" data-id="{{item.id}}" bindtap="applyTpl">
+      <view class="ic c-green">{{item.icon}}</view>
+      <view class="cell-main">
+        <view class="cell-title">{{item.name}}</view>
+        <view class="cell-sub">{{item.desc}} · {{item.usage}}</view>
+      </view>
+      <view class="cell-value">套用</view>
+      <view class="cell-arrow">›</view>
+    </view>
+  </view>
+
+  <block wx:if="{{mine.length}}">
+    <view class="section-head">
+      <view class="section-title">我的码动态</view>
+    </view>
+    <view class="card">
+      <view class="cell" hover-class="cell-hover" wx:for="{{mine}}" wx:key="id" data-id="{{item.id}}" bindtap="openCode">
+        <view class="ic c-blue">🏷️</view>
+        <view class="cell-main">
+          <view class="cell-title">{{item.title}}</view>
+          <view class="cell-sub">累计扫码 {{item.scanCount}} 次</view>
+        </view>
+        <view class="cell-arrow">›</view>
+      </view>
+    </view>
+  </block>
+</view>

@@ -1,6 +1,9 @@
 {
   "pages": [
+    "pages/home/home",
     "pages/index/index",
+    "pages/work/work",
+    "pages/me/me",
     "pages/scan/scan",
     "pages/codes/codes",
     "pages/codes-edit/codes-edit",
@@ -8,7 +11,22 @@
     "pages/history/history",
     "pages/records/records",
     "pages/stats-board/stats-board",
-    "pages/login/login"
+    "pages/login/login",
+    "pages/search/search",
+    "pages/ai/ai",
+    "pages/categories/categories",
+    "pages/intro/intro",
+    "pages/price/price",
+    "pages/help/help",
+    "pages/notify-settings/notify-settings",
+    "pages/notifications/notifications",
+    "pages/approval/approval",
+    "pages/tasks/tasks",
+    "pages/subscriptions/subscriptions",
+    "pages/filled/filled",
+    "pages/batch-add/batch-add",
+    "pages/editor/editor",
+    "pages/my-card/my-card"
   ],
   "window": {
     "navigationBarBackgroundColor": "#F6F7F9",
@@ -20,25 +38,31 @@
   "tabBar": {
     "custom": true,
     "color": "#9AA0A8",
-    "selectedColor": "#4C6EF5",
+    "selectedColor": "#07C160",
     "backgroundColor": "#ffffff",
     "borderStyle": "white",
     "list": [
       {
+        "pagePath": "pages/home/home",
+        "text": "首页",
+        "iconPath": "images/tab/home-off.png",
+        "selectedIconPath": "images/tab/home-on.png"
+      },
+      {
         "pagePath": "pages/index/index",
-        "text": "生成",
+        "text": "生码",
         "iconPath": "images/tab/gen-off.png",
         "selectedIconPath": "images/tab/gen-on.png"
       },
       {
-        "pagePath": "pages/scan/scan",
-        "text": "扫码",
-        "iconPath": "images/tab/scan-off.png",
-        "selectedIconPath": "images/tab/scan-on.png"
+        "pagePath": "pages/work/work",
+        "text": "工作台",
+        "iconPath": "images/tab/work-off.png",
+        "selectedIconPath": "images/tab/work-on.png"
       },
       {
-        "pagePath": "pages/codes/codes",
-        "text": "我的",
+        "pagePath": "pages/me/me",
+        "text": "我",
         "iconPath": "images/tab/me-off.png",
         "selectedIconPath": "images/tab/me-on.png"
       }

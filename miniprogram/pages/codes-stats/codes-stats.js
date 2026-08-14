@@ -1,12 +1,15 @@
 const { getStats } = require('../../api/codes')
+const workApi = require('../../api/work')
 
 Page({
   data: {
     loading: true,
     stats: { total: 0, daily: [], device: { mobile: 0, pc: 0 } },
+    subbed: false,
   },
 
   onLoad(q) {
+    this.codeId = q.id
     getStats(q.id)
       .then((stats) => {
         this.setData({ loading: false, stats })
@@ -17,6 +20,23 @@ Page({
         this.setData({ loading: false })
         wx.showToast({ title: (e && e.message) || '加载失败', icon: 'none' })
       })
+    workApi
+      .subIds()
+      .then((ids) => this.setData({ subbed: ids.indexOf(q.id) >= 0 }))
+      .catch(() => {})
+  },
+
+  // 订阅/取消订阅(我订阅的码)
+  toggleSub() {
+    const id = this.codeId
+    const subbed = this.data.subbed
+    const op = subbed ? workApi.unsubscribe(id) : workApi.subscribe({ codeId: id })
+    op
+      .then(() => {
+        this.setData({ subbed: !subbed })
+        wx.showToast({ title: subbed ? '已取消订阅' : '已订阅', icon: 'success' })
+      })
+      .catch((e) => wx.showToast({ title: (e && e.message) || '操作失败', icon: 'none' }))
   },
 
   drawTrend(daily) {

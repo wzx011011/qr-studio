@@ -24,12 +24,17 @@ Page({
     loading: false,
     codes: [],
     labels: LABELS,
+    filter: '',
+  },
+
+  onLoad(options) {
+    if (options && options.filter === 'mine') {
+      this.setData({ filter: 'mine' })
+      wx.setNavigationBarTitle({ title: '我负责的码' })
+    }
   },
 
   onShow() {
-    if (typeof this.getTabBar === 'function' && this.getTabBar()) {
-      this.getTabBar().setData({ selected: 2 })
-    }
     const logged = isLoggedIn()
     this.setData({ logged })
     if (logged) this.load()
@@ -49,6 +54,7 @@ Page({
           c.icon = ic[0]
           c.iconColor = ic[1]
         })
+        if (this.data.filter === 'mine') codes = codes.filter((c) => c.isOwner)
         this.setData({ codes, loading: false })
       })
       .catch((e) => {

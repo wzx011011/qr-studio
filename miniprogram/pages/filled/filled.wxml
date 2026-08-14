@@ -1,0 +1,24 @@
+<view class="page page-no-bar">
+  <view wx:if="{{loading}}" class="empty"><view class="empty-text">加载中...</view></view>
+
+  <view wx:elif="{{items.length}}" class="card">
+    <view class="cell" wx:for="{{items}}" wx:key="id">
+      <view class="ic c-purple">🖊️</view>
+      <view class="cell-main">
+        <view class="cell-title row">
+          <text>{{item.title}}</text>
+          <view class="tag {{item.status==='approved'?'':item.status==='rejected'?'red':'orange'}}">
+            {{item.status==='approved'?'已通过':item.status==='rejected'?'已拒绝':'待审核'}}
+          </view>
+        </view>
+        <view class="cell-sub">{{item.time}} · {{item.summary}}</view>
+      </view>
+    </view>
+  </view>
+
+  <view wx:else class="empty">
+    <view class="empty-icon">🖊️</view>
+    <view class="empty-text">暂无填写记录</view>
+    <view class="empty-text">在小程序里添加的记录会归档到这里</view>
+  </view>
+</view>

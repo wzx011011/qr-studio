@@ -11,7 +11,7 @@
 .logo {
   width: 148rpx;
   height: 148rpx;
-  background: linear-gradient(150deg, #4c6ef5, #3d5cd8);
+  background: linear-gradient(150deg, #07c160, #06ad56);
   color: #fff;
   border-radius: 36rpx;
   font-size: 76rpx;
@@ -20,7 +20,7 @@
   align-items: center;
   justify-content: center;
   margin-bottom: 36rpx;
-  box-shadow: 0 16rpx 40rpx rgba(76, 110, 245, 0.3);
+  box-shadow: 0 16rpx 40rpx rgba(7, 193, 96, 0.3);
 }
 
 .brand {

@@ -13,6 +13,9 @@ import { shareRoutes } from './routes/share'
 import { openRoutes } from './routes/open'
 import { wxRoutes } from './routes/wx'
 import { historyRoutes } from './routes/history'
+import { notificationRoutes } from './routes/notifications'
+import { subscriptionRoutes } from './routes/subscriptions'
+import { workbenchRoutes } from './routes/workbench'
 
 // 启动时建表(幂等)
 initSchema()
@@ -32,6 +35,9 @@ await app.register(shareRoutes, { prefix: '/api/share' })
 await app.register(openRoutes, { prefix: '/api/open' })
 await app.register(wxRoutes, { prefix: '/api/wx' })
 await app.register(historyRoutes, { prefix: '/api/history' })
+await app.register(notificationRoutes, { prefix: '/api/notifications' })
+await app.register(subscriptionRoutes, { prefix: '/api/subscriptions' })
+await app.register(workbenchRoutes, { prefix: '/api/work' })
 
 // 文件静态服务:/uploads/* → UPLOAD_DIR
 await app.register(staticPlugin, {

@@ -1,0 +1,11 @@
+.ai-head {
+  padding: 48rpx 32rpx;
+}
+.ai-icon {
+  font-size: 72rpx;
+}
+.ai-title {
+  font-size: 36rpx;
+  font-weight: 700;
+  margin: 12rpx 0 8rpx;
+}

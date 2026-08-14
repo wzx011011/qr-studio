@@ -1,0 +1,6 @@
+.ns-tip {
+  font-size: 24rpx;
+  color: #8a8f99;
+  line-height: 1.7;
+  padding: 12rpx 0 24rpx;
+}

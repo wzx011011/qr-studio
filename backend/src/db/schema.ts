@@ -31,6 +31,8 @@ export interface QrCode {
   expireAt: number | null
   scanLimit: number | null
   webhookUrl: string | null
+  /** 周期任务频率(当前周期任务): null=普通码, 'daily'=每日, 'weekly'=每周 */
+  taskFreq?: string | null
   createdAt: number
   updatedAt: number
 }
@@ -58,7 +60,30 @@ export interface FormRecord {
   codeId: string
   data: string
   ua: string | null
+  /** 审批状态: approved(默认,扫码提交) | pending(小程序添加,待审) | rejected */
+  status?: string
+  /** 提交人(小程序登录用户 id,「我填写的记录」用;H5 提交为 null) */
+  submitter?: string | null
   createdAt: number
+}
+
+/** 应用内通知(扫码/表单事件推给码属主,工作台「通知列表」) */
+export interface NotificationRow {
+  id: string
+  userId: string
+  kind: string
+  title: string
+  body: string | null
+  refId: string | null
+  read: number
+  createdAt: number
+}
+
+/** 我订阅的码 */
+export interface SubscriptionRow {
+  userId: string
+  codeId: string
+  addedAt: number
 }
 
 /** 扫码历史(云端同步,按用户隔离) */
@@ -161,6 +186,26 @@ export function initSchema() {
       createdAt INTEGER NOT NULL DEFAULT (unixepoch())
     );
     CREATE INDEX IF NOT EXISTS idx_history_user ON scan_history(userId);
+
+    CREATE TABLE IF NOT EXISTS notifications (
+      id TEXT PRIMARY KEY,
+      userId TEXT NOT NULL REFERENCES users(id) ON DELETE CASCADE,
+      kind TEXT NOT NULL,
+      title TEXT NOT NULL,
+      body TEXT,
+      refId TEXT,
+      read INTEGER NOT NULL DEFAULT 0,
+      createdAt INTEGER NOT NULL DEFAULT (unixepoch())
+    );
+    CREATE INDEX IF NOT EXISTS idx_notify_user ON notifications(userId);
+
+    CREATE TABLE IF NOT EXISTS subscriptions (
+      userId TEXT NOT NULL REFERENCES users(id) ON DELETE CASCADE,
+      codeId TEXT NOT NULL REFERENCES qr_codes(id) ON DELETE CASCADE,
+      addedAt INTEGER NOT NULL DEFAULT (unixepoch()),
+      PRIMARY KEY (userId, codeId)
+    );
+    CREATE INDEX IF NOT EXISTS idx_subs_user ON subscriptions(userId);
   `)
   // 老库升级(幂等): users 加 plan / brandName 列
   if (!columnExists('users', 'plan')) db.exec(`ALTER TABLE users ADD COLUMN plan TEXT NOT NULL DEFAULT 'free'`)
@@ -179,6 +224,16 @@ export function initSchema() {
   // 微信登录:users 表追加 openid 列(幂等;SQLite 无 ADD COLUMN IF NOT EXISTS)
   if (!columnExists('users', 'openid')) {
     db.exec('ALTER TABLE users ADD COLUMN openid TEXT')
+  }
+  // 小程序工作台:表单记录审批状态 + 提交人 / 周期任务频率
+  if (!columnExists('form_records', 'status')) {
+    db.exec(`ALTER TABLE form_records ADD COLUMN status TEXT NOT NULL DEFAULT 'approved'`)
+  }
+  if (!columnExists('form_records', 'submitter')) {
+    db.exec('ALTER TABLE form_records ADD COLUMN submitter TEXT')
+  }
+  if (!columnExists('qr_codes', 'taskFreq')) {
+    db.exec(`ALTER TABLE qr_codes ADD COLUMN taskFreq TEXT`)
   }
   db.exec(
     'CREATE UNIQUE INDEX IF NOT EXISTS idx_users_openid ON users(openid) WHERE openid IS NOT NULL',

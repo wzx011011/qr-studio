@@ -1,0 +1,27 @@
+.b-arrow {
+  float: right;
+  color: #c2c6cf;
+}
+.b-fields {
+  padding: 8rpx 0 16rpx;
+  display: flex;
+  flex-wrap: wrap;
+  gap: 12rpx;
+}
+.b-field {
+  background: #f0f1f4;
+  border-radius: 8rpx;
+  padding: 4rpx 14rpx;
+  font-size: 24rpx;
+}
+.b-ta {
+  min-height: 240rpx;
+}
+.b-count {
+  padding: 8rpx 0 16rpx;
+}
+.b-preview {
+  font-size: 26rpx;
+  padding: 8rpx 0;
+  word-break: break-all;
+}

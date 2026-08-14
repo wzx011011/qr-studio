@@ -18,6 +18,7 @@ const createSchema = z.object({
   expireAt: z.number().int().positive().nullable().optional(),
   scanLimit: z.number().int().positive().nullable().optional(),
   webhookUrl: z.string().url().max(500).nullable().optional(),
+  taskFreq: z.enum(['daily', 'weekly']).nullable().optional(),
 })
 
 const batchSchema = z.object({
@@ -42,6 +43,7 @@ const updateSchema = z.object({
   expireAt: z.number().int().positive().nullable().optional(),
   scanLimit: z.number().int().positive().nullable().optional(),
   webhookUrl: z.string().url().max(500).nullable().optional(),
+  taskFreq: z.enum(['daily', 'weekly']).nullable().optional(),
 })
 
 function toView(row: QrCode) {
@@ -62,6 +64,7 @@ function toView(row: QrCode) {
     expireAt: row.expireAt,
     scanLimit: row.scanLimit,
     webhookUrl: row.webhookUrl,
+    taskFreq: row.taskFreq ?? null,
     createdAt: row.createdAt,
     updatedAt: row.updatedAt,
   }
@@ -100,7 +103,7 @@ export const codesRoutes: FastifyPluginAsync = async (app) => {
     if (!parsed.success) {
       return reply.code(400).send({ error: '参数错误', detail: parsed.error.flatten() })
     }
-    const { type, title, content, style, fileUrl, fileName, fileSize, accessPass, expireAt, scanLimit, webhookUrl } = parsed.data
+    const { type, title, content, style, fileUrl, fileName, fileSize, accessPass, expireAt, scanLimit, webhookUrl, taskFreq } = parsed.data
 
     let shareCode = generateShareCode()
     while (db.prepare('SELECT id FROM qr_codes WHERE shareCode = ?').get(shareCode)) {
@@ -111,8 +114,8 @@ export const codesRoutes: FastifyPluginAsync = async (app) => {
     db.prepare(
       `INSERT INTO qr_codes
         (id, ownerUserId, shareCode, type, title, content, style, fileUrl, fileName, fileSize,
-         accessPass, expireAt, scanLimit, webhookUrl)
-       VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
+         accessPass, expireAt, scanLimit, webhookUrl, taskFreq)
+       VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
     ).run(
       id,
       req.user.sub,
@@ -128,6 +131,7 @@ export const codesRoutes: FastifyPluginAsync = async (app) => {
       expireAt ?? null,
       scanLimit ?? null,
       webhookUrl ?? null,
+      taskFreq ?? null,
     )
 
     const created = db.prepare('SELECT * FROM qr_codes WHERE id = ?').get(id) as unknown as QrCode
@@ -217,9 +221,49 @@ export const codesRoutes: FastifyPluginAsync = async (app) => {
   app.get<{ Params: { id: string } }>('/:id/records', { onRequest: [app.authenticate] }, async (req, reply) => {
     if (!accessInfo(req.params.id, req.user.sub)) return reply.code(404).send({ error: '不存在' })
     const rows = db
-      .prepare('SELECT id, data, ua, createdAt FROM form_records WHERE codeId = ? ORDER BY createdAt DESC')
-      .all(req.params.id) as { id: string; data: string; ua: string | null; createdAt: number }[]
+      .prepare('SELECT id, data, ua, status, submitter, createdAt FROM form_records WHERE codeId = ? ORDER BY createdAt DESC')
+      .all(req.params.id) as { id: string; data: string; ua: string | null; status: string; submitter: string | null; createdAt: number }[]
     return { records: rows.map((r) => ({ ...r, data: JSON.parse(r.data) })) }
+  })
+
+  // 表单记录审批(属主或协作者): approved | rejected | pending
+  const recordStatusSchema = z.object({ status: z.enum(['approved', 'rejected', 'pending']) })
+  app.patch<{ Params: { id: string; rid: string } }>('/:id/records/:rid', { onRequest: [app.authenticate] }, async (req, reply) => {
+    if (!accessInfo(req.params.id, req.user.sub)) return reply.code(404).send({ error: '不存在' })
+    const parsed = recordStatusSchema.safeParse(req.body)
+    if (!parsed.success) return reply.code(400).send({ error: '参数错误' })
+    const r = db
+      .prepare('UPDATE form_records SET status = ? WHERE id = ? AND codeId = ?').run(
+        parsed.data.status,
+        req.params.rid,
+        req.params.id,
+      )
+    return { ok: true, changes: r.changes }
+  })
+
+  // 批量添加记录(小程序): 逐条入库,状态=待审,submitter=当前用户
+  const batchRecordsSchema = z.object({
+    items: z.array(z.record(z.any())).min(1).max(500),
+  })
+  app.post<{ Params: { id: string } }>('/:id/records/batch', { onRequest: [app.authenticate] }, async (req, reply) => {
+    if (!accessInfo(req.params.id, req.user.sub)) return reply.code(404).send({ error: '不存在' })
+    const parsed = batchRecordsSchema.safeParse(req.body)
+    if (!parsed.success) return reply.code(400).send({ error: '参数错误', detail: parsed.error.flatten() })
+
+    const insert = db.prepare(
+      `INSERT INTO form_records (id, codeId, data, ua, status, submitter) VALUES (?, ?, ?, ?, 'pending', ?)`,
+    )
+    db.exec('BEGIN')
+    try {
+      for (const item of parsed.data.items) {
+        insert.run(generateId(), req.params.id, JSON.stringify(item), null, req.user.sub)
+      }
+      db.exec('COMMIT')
+    } catch (e) {
+      db.exec('ROLLBACK')
+      throw e
+    }
+    return { ok: true, count: parsed.data.items.length }
   })
 
   // 表单记录导出 CSV(属主或协作者)
@@ -268,6 +312,7 @@ export const codesRoutes: FastifyPluginAsync = async (app) => {
     if (d.expireAt !== undefined) { sets.push('expireAt = ?'); vals.push(d.expireAt ?? null) }
     if (d.scanLimit !== undefined) { sets.push('scanLimit = ?'); vals.push(d.scanLimit ?? null) }
     if (d.webhookUrl !== undefined) { sets.push('webhookUrl = ?'); vals.push(d.webhookUrl ?? null) }
+    if (d.taskFreq !== undefined) { sets.push('taskFreq = ?'); vals.push(d.taskFreq ?? null) }
     vals.push(req.params.id)
 
     db.prepare(`UPDATE qr_codes SET ${sets.join(', ')} WHERE id = ?`).run(...vals)

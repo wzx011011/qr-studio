@@ -1,0 +1,32 @@
+<view class="page page-no-bar">
+  <view class="seg a-seg">
+    <view class="seg-item {{status==='pending'?'active':''}}" data-s="pending" bindtap="setStatus">待审核</view>
+    <view class="seg-item {{status==='approved'?'active':''}}" data-s="approved" bindtap="setStatus">已通过</view>
+    <view class="seg-item {{status==='rejected'?'active':''}}" data-s="rejected" bindtap="setStatus">已拒绝</view>
+  </view>
+
+  <view wx:if="{{loading}}" class="empty"><view class="empty-text">加载中...</view></view>
+
+  <view wx:elif="{{items.length}}">
+    <view class="card" wx:for="{{items}}" wx:key="id">
+      <view class="row-between a-head">
+        <view class="cell-title">{{item.title}}</view>
+        <view class="muted">{{item.time}}</view>
+      </view>
+      <view class="a-pair" wx:for="{{item.pairs}}" wx:for-item="p" wx:key="label">
+        <text class="a-label">{{p.label}}</text>
+        <text class="a-value">{{p.value}}</text>
+      </view>
+      <view wx:if="{{status==='pending'}}" class="a-actions">
+        <button class="btn-mini danger" hover-class="btn-hover" data-id="{{item.id}}" data-act="rejected" bindtap="act">拒绝</button>
+        <button class="btn-mini green" hover-class="btn-hover" data-id="{{item.id}}" data-act="approved" bindtap="act">通过</button>
+      </view>
+    </view>
+  </view>
+
+  <view wx:else class="empty">
+    <view class="empty-icon">✅</view>
+    <view class="empty-text">{{status==='pending' ? '没有待审核的记录' : status==='approved' ? '还没有已通过的记录' : '还没有已拒绝的记录'}}</view>
+    <view class="empty-text">小程序「批量添加记录」产生的记录会进入待审核</view>
+  </view>
+</view>

@@ -1,0 +1,23 @@
+<view class="page page-no-bar">
+  <view wx:if="{{loading}}" class="empty"><view class="empty-text">加载中...</view></view>
+
+  <view wx:elif="{{items.length}}" class="card">
+    <view class="cell" wx:for="{{items}}" wx:key="id">
+      <view class="ic {{item.color}}">{{item.icon}}</view>
+      <view class="cell-main">
+        <view class="cell-title row">
+          <text>{{item.title}}</text>
+          <view wx:if="{{!item.read}}" class="dot n-dot"></view>
+        </view>
+        <view class="cell-sub">{{item.body}}</view>
+        <view class="cell-sub">{{item.time}}</view>
+      </view>
+    </view>
+  </view>
+
+  <view wx:else class="empty">
+    <view class="empty-icon">🔔</view>
+    <view class="empty-text">暂无通知</view>
+    <view class="empty-text">活码被扫码或收到表单提交时会出现在这里</view>
+  </view>
+</view>

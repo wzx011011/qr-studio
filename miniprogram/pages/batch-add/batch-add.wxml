@@ -1,0 +1,34 @@
+<view class="page page-no-bar">
+  <view class="card">
+    <view class="card-title">选择表单活码</view>
+    <picker mode="selector" range="{{codes}}" range-key="title" bindchange="pickCode">
+      <view class="field-input">
+        <text wx:if="{{codeId}}">{{codes.length ? (selectedTitle || '已选择') : ''}}</text>
+        <text wx:else class="muted">{{codes.length ? '点击选择' : '还没有表单活码,先到「生码-模板库」创建'}}</text>
+        <text class="b-arrow">›</text>
+      </view>
+    </picker>
+    <view wx:if="{{fields.length}}" class="b-fields">
+      <text class="muted">字段顺序:</text>
+      <text class="b-field" wx:for="{{fields}}" wx:key="id">{{item.label}}{{item.required ? '*' : ''}}</text>
+    </view>
+  </view>
+
+  <view class="card">
+    <view class="card-title">粘贴数据(每行一条,逗号或 Tab 分隔)</view>
+    <view class="field">
+      <textarea class="field-input ta b-ta" placeholder="张三,13800000000,备注&#10;李四,13900000000,备注" value="{{raw}}" bindinput="onRaw" maxlength="50000" />
+    </view>
+    <view wx:if="{{parsed.length}}" class="muted b-count">解析出 {{parsed.length}} 条记录</view>
+    <button class="btn-main" hover-class="btn-hover" bindtap="submit" disabled="{{submitting || !parsed.length}}">
+      {{submitting ? '导入中...' : '批量导入(进入待审核)'}}
+    </button>
+  </view>
+
+  <view wx:if="{{parsed.length}}" class="card">
+    <view class="card-title">预览(前 20 条)</view>
+    <view class="b-preview" wx:for="{{parsed}}" wx:key="idx" wx:if="{{index < 20}}">
+      <text class="muted">{{item.idx}}.</text> {{item.preview}}
+    </view>
+  </view>
+</view>

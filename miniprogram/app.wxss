@@ -1,5 +1,5 @@
-/* ===== 码力小程序设计系统(微信原生风格) =====
-   页面底 #F6F7F9 / 卡片白 / 主色 #4C6EF5 / 微信绿 #07C160
+/* ===== 码力小程序设计系统(对标草料:草料绿主色 / 白卡 / cell 列表) =====
+   页面底 #F6F7F9 / 卡片白 / 主色 #07C160
    列表用分组 cell,主操作沉底为固定操作栏,全局点击态反馈 */
 
 page {
@@ -19,6 +19,7 @@ page {
 }
 .page-no-bar {
   padding: 24rpx 24rpx calc(40rpx + env(safe-area-inset-bottom));
+  box-sizing: border-box;
 }
 
 /* ---------- 卡片与分组 cell ---------- */
@@ -35,11 +36,28 @@ page {
   padding: 28rpx 0 8rpx;
 }
 
+/* 区块头(标题 + 右侧入口) */
+.section-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  padding: 8rpx 8rpx 20rpx;
+}
+.section-title {
+  font-size: 32rpx;
+  font-weight: 600;
+}
+.section-link {
+  font-size: 24rpx;
+  color: #8a8f99;
+}
+
 .cell {
   display: flex;
   align-items: center;
   padding: 30rpx 0;
   background: #fff;
+  position: relative;
 }
 .cell::after {
   content: '';
@@ -71,6 +89,7 @@ page {
 .cell-value {
   color: #8a8f99;
   font-size: 26rpx;
+  margin-right: 8rpx;
 }
 .cell-arrow {
   color: #c2c6cf;
@@ -78,12 +97,76 @@ page {
   margin-left: 8rpx;
   line-height: 1;
 }
+.cell-hover {
+  background: #f6f7f9;
+}
 
-/* ---------- 徽标 / 标签 ---------- */
+/* ---------- 彩色图标块(宫格 / cell 左侧) ---------- */
+.ic {
+  width: 76rpx;
+  height: 76rpx;
+  border-radius: 18rpx;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  font-size: 38rpx;
+  flex-shrink: 0;
+  margin-right: 20rpx;
+}
+.ic.c-green { background: rgba(7, 193, 96, 0.12); }
+.ic.c-blue { background: rgba(35, 125, 245, 0.12); }
+.ic.c-orange { background: rgba(250, 143, 42, 0.14); }
+.ic.c-red { background: rgba(250, 81, 81, 0.12); }
+.ic.c-purple { background: rgba(114, 78, 232, 0.12); }
+.ic.c-gold { background: rgba(240, 190, 60, 0.18); }
+.ic.c-cyan { background: rgba(36, 187, 209, 0.12); }
+.ic.c-gray { background: #f0f1f4; }
+
+/* ---------- 宫格 ---------- */
+.grid-4 {
+  display: flex;
+  flex-wrap: wrap;
+}
+.grid-4 .g-item {
+  width: 25%;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  padding: 20rpx 0;
+  box-sizing: border-box;
+}
+.grid-8 {
+  display: flex;
+  flex-wrap: wrap;
+}
+.grid-8 .g-item {
+  width: 25%;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  padding: 22rpx 0;
+  box-sizing: border-box;
+}
+.g-icon {
+  width: 88rpx;
+  height: 88rpx;
+  border-radius: 22rpx;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  font-size: 44rpx;
+}
+.g-text {
+  font-size: 24rpx;
+  margin-top: 12rpx;
+  color: #35383e;
+}
+
+/* ---------- 徽标 / 红点 ---------- */
 .tag {
   font-size: 20rpx;
-  color: #4c6ef5;
-  background: rgba(76, 110, 245, 0.1);
+  color: #07c160;
+  background: rgba(7, 193, 96, 0.1);
   border-radius: 8rpx;
   padding: 4rpx 14rpx;
   flex-shrink: 0;
@@ -92,10 +175,37 @@ page {
   color: #8a8f99;
   background: #f0f1f4;
 }
+.tag.orange {
+  color: #f08a24;
+  background: rgba(250, 143, 42, 0.12);
+}
+.tag.red {
+  color: #fa5151;
+  background: rgba(250, 81, 81, 0.1);
+}
+.badge {
+  min-width: 32rpx;
+  height: 32rpx;
+  padding: 0 8rpx;
+  border-radius: 16rpx;
+  background: #fa5151;
+  color: #fff;
+  font-size: 20rpx;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  box-sizing: border-box;
+}
+.dot {
+  width: 16rpx;
+  height: 16rpx;
+  border-radius: 50%;
+  background: #fa5151;
+}
 
 /* ---------- 按钮 ---------- */
 .btn-main {
-  background: #4c6ef5;
+  background: #07c160;
   color: #fff;
   border-radius: 20rpx;
   font-size: 32rpx;
@@ -105,7 +215,7 @@ page {
   text-align: center;
 }
 .btn-main.btn-hover {
-  background: #3d5cd8;
+  background: #06ad56;
 }
 .btn-main[disabled] {
   opacity: 0.45;
@@ -125,8 +235,8 @@ page {
 }
 .btn-sub {
   background: #fff;
-  color: #4c6ef5;
-  border: 2rpx solid #4c6ef5;
+  color: #07c160;
+  border: 2rpx solid rgba(7, 193, 96, 0.5);
   border-radius: 20rpx;
   font-size: 32rpx;
   height: 92rpx;
@@ -135,7 +245,7 @@ page {
   box-sizing: border-box;
 }
 .btn-sub.btn-hover {
-  background: #f2f5ff;
+  background: #e9f9f0;
 }
 .btn-mini {
   background: #f0f1f4;
@@ -151,8 +261,22 @@ page {
 .btn-mini.danger {
   color: #fa5151;
 }
+.btn-mini.green {
+  background: rgba(7, 193, 96, 0.1);
+  color: #07c160;
+}
 
-/* ---------- 固定底部操作栏(主 CTA 沉底,含安全区) ---------- */
+/* 橙色强调按钮(升级等) */
+.btn-orange {
+  background: linear-gradient(120deg, #ff9a3c, #f77d20);
+  color: #fff;
+  border-radius: 999rpx;
+  font-size: 26rpx;
+  font-weight: 500;
+  padding: 12rpx 32rpx;
+}
+
+/* ---------- 固定底部操作栏 ---------- */
 .fixed-bar {
   position: fixed;
   left: 0;
@@ -188,10 +312,9 @@ page {
   transition: all 0.15s;
 }
 .seg-item.active {
-  background: #fff;
-  color: #17181a;
+  background: #07c160;
+  color: #fff;
   font-weight: 600;
-  box-shadow: 0 2rpx 8rpx rgba(23, 24, 26, 0.08);
 }
 
 .chip {
@@ -202,12 +325,67 @@ page {
   color: #5c6370;
 }
 .chip.active {
-  background: #4c6ef5;
+  background: #07c160;
   color: #fff;
   font-weight: 500;
 }
 .chip.btn-hover {
   opacity: 0.8;
+}
+
+/* ---------- 顶部横向标签栏(生码页,草料式) ---------- */
+.typebar {
+  display: flex;
+  background: #fff;
+  padding: 0 12rpx;
+}
+.typebar-item {
+  flex-shrink: 0;
+  padding: 22rpx 24rpx 18rpx;
+  font-size: 30rpx;
+  color: #5c6370;
+  position: relative;
+}
+.typebar-item.active {
+  color: #07c160;
+  font-weight: 600;
+}
+.typebar-item.active::after {
+  content: '';
+  position: absolute;
+  left: 50%;
+  transform: translateX(-50%);
+  bottom: 4rpx;
+  width: 40rpx;
+  height: 6rpx;
+  border-radius: 3rpx;
+  background: #07c160;
+}
+
+/* ---------- 子标签(下划线式,首页扫过的码) ---------- */
+.subtabs {
+  display: flex;
+}
+.subtab {
+  padding: 20rpx 26rpx 16rpx;
+  font-size: 28rpx;
+  color: #5c6370;
+  position: relative;
+}
+.subtab.active {
+  color: #07c160;
+  font-weight: 600;
+}
+.subtab.active::after {
+  content: '';
+  position: absolute;
+  left: 50%;
+  transform: translateX(-50%);
+  bottom: 2rpx;
+  width: 40rpx;
+  height: 6rpx;
+  border-radius: 3rpx;
+  background: #07c160;
 }
 
 /* ---------- 表单 ---------- */
@@ -229,6 +407,21 @@ page {
   min-height: 140rpx;
   width: 100%;
   box-sizing: border-box;
+}
+
+/* 搜索框 */
+.search-box {
+  display: flex;
+  align-items: center;
+  background: #f2f3f5;
+  border-radius: 36rpx;
+  padding: 16rpx 28rpx;
+  font-size: 26rpx;
+  color: #8a8f99;
+}
+.search-icon {
+  margin-right: 12rpx;
+  font-size: 28rpx;
 }
 
 /* ---------- 空态 ---------- */
@@ -290,5 +483,5 @@ page {
   box-shadow: 0 0 0 2rpx #e2e4ea;
 }
 .color-dot.sel {
-  box-shadow: 0 0 0 4rpx #4c6ef5;
+  box-shadow: 0 0 0 4rpx #07c160;
 }

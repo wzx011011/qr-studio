@@ -28,32 +28,3 @@
   font-size: 20rpx;
   margin-top: 4rpx;
 }
-
-/* 中间凸起按钮 */
-.raise-wrap {
-  position: relative;
-}
-
-.raise-btn {
-  width: 108rpx;
-  height: 108rpx;
-  margin-top: -56rpx;
-  border-radius: 50%;
-  background: linear-gradient(150deg, #4c6ef5, #3d5cd8);
-  display: flex;
-  align-items: center;
-  justify-content: center;
-  box-shadow: 0 12rpx 32rpx rgba(76, 110, 245, 0.45);
-  border: 8rpx solid #f6f7f9;
-  box-sizing: border-box;
-}
-
-.raise-hover {
-  transform: scale(0.94);
-  opacity: 0.9;
-}
-
-.raise-icon {
-  width: 52rpx;
-  height: 52rpx;
-}

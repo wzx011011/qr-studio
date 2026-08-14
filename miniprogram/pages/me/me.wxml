@@ -1,0 +1,58 @@
+<view class="page page-me page-no-bar">
+
+  <!-- 用户信息卡 -->
+  <view class="card me-card">
+    <view class="cell me-user" hover-class="cell-hover" bindtap="{{user? 'openCard':'goLogin'}}">
+      <view class="me-avatar">{{user ? (user.name || '微').slice(0,1) : '?'}}</view>
+      <view class="cell-main">
+        <view class="cell-title me-name">{{user ? (user.name || '微信用户') : '点击登录'}}</view>
+        <view class="cell-sub">{{user ? '查看我的名片' : '登录后同步云端数据'}}</view>
+      </view>
+      <view class="cell-arrow">›</view>
+    </view>
+  </view>
+
+  <!-- 版本卡(免费版) -->
+  <view class="plan-card" hover-class="cell-hover" bindtap="openPrice">
+    <view class="row-between">
+      <view class="plan-title">免费版 ›</view>
+      <view class="btn-orange" catchtap="openPrice">立即升级</view>
+    </view>
+    <view class="plan-desc">适合个人或团队小范围使用 | 查看价格方案</view>
+    <view class="plan-inner">
+      <view class="row-between">
+        <view class="plan-inner-text">商业使用,可升级付费版/去除标识,解锁更多高级功能</view>
+      </view>
+    </view>
+  </view>
+
+  <!-- 功能 cell -->
+  <view class="card">
+    <view class="cell" hover-class="cell-hover" bindtap="openCard">
+      <view class="ic c-blue">👤</view>
+      <view class="cell-main"><view class="cell-title">我的名片</view></view>
+      <view class="cell-arrow">›</view>
+    </view>
+    <view class="cell" hover-class="cell-hover" bindtap="openNotifySettings">
+      <view class="ic c-green">💬</view>
+      <view class="cell-main"><view class="cell-title">微信消息提醒设置</view></view>
+      <view class="cell-arrow">›</view>
+    </view>
+    <view class="cell" hover-class="cell-hover" bindtap="openPrice">
+      <view class="ic c-gold">💎</view>
+      <view class="cell-main"><view class="cell-title">价格方案</view></view>
+      <view class="cell-arrow">›</view>
+    </view>
+    <view class="cell" hover-class="cell-hover" bindtap="openHelp">
+      <view class="ic c-cyan">🛎️</view>
+      <view class="cell-main"><view class="cell-title">帮助中心</view></view>
+      <view class="cell-arrow">›</view>
+    </view>
+  </view>
+
+  <view wx:if="{{user}}" class="card">
+    <view class="cell" hover-class="cell-hover" bindtap="logout">
+      <view class="cell-main center danger-text">退出登录</view>
+    </view>
+  </view>
+</view>
