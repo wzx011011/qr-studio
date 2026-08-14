@@ -35,7 +35,12 @@
   "condition": {},
   "simulatorPluginLibVersion": {},
   "packOptions": {
-    "ignore": [],
+    "ignore": [
+      { "type": "folder", "value": "test" },
+      { "type": "file", "value": "README.md" },
+      { "type": "file", "value": "ci.js" },
+      { "type": "folder", "value": "node_modules" }
+    ],
     "include": []
   },
   "editorSetting": {}

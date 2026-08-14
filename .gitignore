@@ -38,3 +38,7 @@ miniprogram/project.private.config.json
 # 小程序 CI 密钥与预览产物(敏感/可生成,不入库)
 miniprogram/private.key
 miniprogram/preview.jpg
+
+# E2E 临时数据目录
+miniprogram/test/.e2e-*
+miniprogram/test/screen.png

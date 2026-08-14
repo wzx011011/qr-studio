@@ -8,12 +8,15 @@ const store = require('./store')
 function request({ url, method = 'GET', data, header }) {
   return new Promise((resolve, reject) => {
     const token = store.getToken()
+    const requestUrl = /^https?:\/\//.test(url) ? url : BASE_URL + url
     wx.request({
-      url: /^https?:\/\//.test(url) ? url : BASE_URL + url,
+      url: requestUrl,
       method,
       data,
       header: Object.assign(
-        { 'Content-Type': 'application/json' },
+        // 无 body 时不能带 JSON Content-Type:Fastify 会因空 JSON 体拒收(400),
+        // DELETE / 无参 POST 都会中招
+        data !== undefined ? { 'Content-Type': 'application/json' } : {},
         token ? { Authorization: 'Bearer ' + token } : {},
         header || {},
       ),
@@ -36,8 +39,10 @@ function request({ url, method = 'GET', data, header }) {
           reject({ statusCode: res.statusCode, message: msg })
         }
       },
-      fail() {
-        reject({ statusCode: 0, message: '网络错误,请检查网络或域名配置' })
+      fail(err) {
+        const errMsg = (err && err.errMsg) || '未知网络错误'
+        console.error('[request] wx.request failed', requestUrl, errMsg)
+        reject({ statusCode: 0, message: '网络错误: ' + errMsg, errMsg })
       },
     })
   })

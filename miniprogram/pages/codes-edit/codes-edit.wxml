@@ -41,7 +41,7 @@
       </view>
     </view>
 
-    <view wx:if="{{hasCode}}" class="card preview-card">
+    <view class="card preview-card" hidden="{{!hasCode}}">
       <canvas type="2d" id="qrCanvas" class="qr-canvas"></canvas>
     </view>
 

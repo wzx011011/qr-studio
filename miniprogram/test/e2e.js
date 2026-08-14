@@ -1,0 +1,291 @@
+// UI 端到端测试:驱动微信开发者工具,覆盖页面渲染/生成器/模板/登录/看板全链路。
+// 用法: node test/e2e.js
+// 前置:开发者工具「设置→安全设置→服务端口」已开启;已执行过 build-npm。
+// 说明:所有断言走 evaluate(getCurrentPages)通道 —— automator 的 Page.data() 通道在本机不稳。
+const automator = require('miniprogram-automator')
+const { execFile } = require('child_process')
+const path = require('path')
+const { promisify } = require('util')
+
+const CLI = 'C:\\Program Files (x86)\\Tencent\\微信web开发者工具\\cli.bat'
+const PROJECT = path.resolve(__dirname, '..')
+const IDE_PORT = 9421
+const AUTO_PORT = 9420
+const execFileAsync = promisify(execFile)
+
+let passed = 0
+let failed = 0
+let mp = null
+
+function ok(name, cond, extra) {
+  if (cond) {
+    passed++
+    console.log('  ✅', name)
+  } else {
+    failed++
+    console.log('  ❌', name, extra !== undefined ? JSON.stringify(extra).slice(0, 260) : '')
+  }
+}
+
+const delay = (ms) => new Promise((r) => setTimeout(r, ms))
+function withTimeout(p, ms, label) {
+  let t
+  return Promise.race([p, new Promise((_, rej) => { t = setTimeout(() => rej(new Error(label + '超时')), ms) })])
+    .finally(() => clearTimeout(t))
+}
+const T = (p, l) => withTimeout(p, 20000, l)
+
+async function launch() {
+  const cliDir = path.dirname(CLI)
+  await execFileAsync(
+    path.join(cliDir, 'node.exe'),
+    [path.join(cliDir, 'cli.js'), 'auto', '--port', String(IDE_PORT), '--project', PROJECT, '--auto-port', String(AUTO_PORT)],
+    { timeout: 90000, windowsHide: true },
+  ).catch((e) => console.log('(cli 输出:', String(e.message).slice(0, 120), ')'))
+  const end = Date.now() + 60000
+  for (;;) {
+    try {
+      return await automator.connect({ wsEndpoint: 'ws://127.0.0.1:' + AUTO_PORT })
+    } catch (e) {
+      if (Date.now() > end) throw e
+      await delay(800)
+    }
+  }
+}
+
+/** 当前页面 {route, data} */
+function cur() {
+  return T(mp.evaluate(() => {
+    const p = getCurrentPages().slice(-1)[0]
+    if (!p) return null
+    return { route: p.route, keys: Object.keys(p.data || {}), d: p.data }
+  }), '读取当前页面')
+}
+
+/** 等待当前页面路由变为 route */
+async function waitRoute(route, timeoutMs = 15000) {
+  const end = Date.now() + timeoutMs
+  for (;;) {
+    const c = await cur()
+    if (c && c.route === route) return c
+    if (Date.now() > end) throw new Error('等待页面 ' + route + ' 超时,当前: ' + (c && c.route))
+    await delay(600)
+  }
+}
+
+/** evaluate 通道导航:该环境下 navigateTo 的 success/fail 回调不触发,
+ *  且 evaluate 立即返回会丢弃未完成的导航 —— 必须持有 Promise 让指令执行完,
+ *  结果由页面栈轮询(waitRoute)判定,Promise 本身只放行不判定 */
+function navTo(url) {
+  const target = url.split('?')[0].replace(/^\//, '')
+  return T(
+    mp.evaluate(
+      (u) =>
+        new Promise((resolve) => {
+          wx.navigateTo({ url: u, complete: () => resolve(true) })
+          setTimeout(() => resolve(true), 8000) // 回调不触发时的兜底放行
+        }),
+      url,
+    ),
+    'navigateTo ' + url,
+  ).then(() => waitRoute(target, 12000))
+}
+
+function navBack() {
+  return T(
+    mp.evaluate(
+      () =>
+        new Promise((resolve) => {
+          wx.navigateBack({ delta: 1, complete: () => resolve(true) })
+          setTimeout(() => resolve(true), 6000)
+        }),
+    ),
+    'navigateBack',
+  ).then(() => delay(600))
+}
+
+/** reLaunch 带重试:devtools 自动化偶发 Uncaught,重试即成功 */
+async function reLaunch(url) {
+  for (let i = 0; i < 2; i++) {
+    try {
+      await T(mp.reLaunch(url), 'reLaunch ' + url)
+      return
+    } catch (e) {
+      if (i === 1) throw e
+      await delay(1200)
+    }
+  }
+}
+
+/** 调用当前页面方法 */
+function callPage(method, arg) {
+  return T(mp.evaluate((m, a) => {
+    const p = getCurrentPages().slice(-1)[0]
+    if (!p || typeof p[m] !== 'function') return { ok: false, error: '方法不存在 ' + m }
+    p[m](a)
+    return { ok: true }
+  }, method, arg), '调用 ' + method)
+}
+
+/** 设置当前页面数据 */
+function setPageData(patch) {
+  return T(mp.evaluate((o) => {
+    getCurrentPages().slice(-1)[0].setData(o)
+    return true
+  }, patch), 'setData')
+}
+
+/** 用 storage token 直接调生产后端(造数/清理) */
+function mpRequest(method, url, data) {
+  return T(mp.evaluate((m, u, d) => new Promise((resolve) => {
+    wx.request({
+      url: u,
+      method: m,
+      data: d,
+      header: Object.assign(
+        d !== undefined ? { 'Content-Type': 'application/json' } : {},
+        wx.getStorageSync('qr-studio-token')
+          ? { Authorization: 'Bearer ' + wx.getStorageSync('qr-studio-token') }
+          : {},
+      ),
+      success: (res) => resolve({ status: res.statusCode, data: res.data }),
+      fail: (err) => resolve({ status: 0, data: { error: err.errMsg } }),
+    })
+  }), method, url, data), 'mpRequest ' + url)
+}
+
+/** 单步执行:失败记 ❌ 并继续,不让一步挂掉整个套件 */
+async function step(name, fn) {
+  try {
+    await fn()
+  } catch (e) {
+    failed++
+    console.log('  ❌', name, '(步骤异常:', (e && e.message) || String(e), ')')
+  }
+}
+
+async function main() {
+  console.log('▶ 启动开发者工具自动化...')
+  mp = await launch()
+  console.log('▶ 已连接\n')
+  mp.on('console', (msg) => {
+    if (msg.type === 'error') console.log('[mp-console][error]', JSON.stringify(msg.args).slice(0, 200))
+  })
+
+  let token = ''
+  let createdId = ''
+
+  await step('T1 生成页渲染', async () => {
+    console.log('【T1 生成页渲染】')
+    await T(mp.reLaunch('/pages/index/index'), 'reLaunch 首页')
+    const idx = await waitRoute('pages/index/index')
+    ok('模板库加载(8 个模板)', idx.d.templates && idx.d.templates.length === 8, idx.d.templates && idx.d.templates.length)
+    ok('类型含图文 page', (idx.d.types || []).some((t) => t.key === 'page'))
+  })
+
+  await step('T2 生成二维码', async () => {
+    console.log('【T2 生成二维码】')
+    await callPage('selectType', { currentTarget: { dataset: { key: 'text' } } })
+    await setPageData({ 'content.text': 'E2E-UI-测试文本' })
+    await callPage('computeAndRender')
+    await delay(800)
+    ok('文本填入后 hasCode=true(画码成功)', (await cur()).d.hasCode === true)
+  })
+
+  await step('T3 模板套用', async () => {
+    console.log('【T3 模板库】')
+    await callPage('applyTemplate', { currentTarget: { dataset: { id: 'wifi' } } })
+    await delay(400)
+    const tpl = (await cur()).d
+    ok('套用 WiFi 模板切换类型', tpl.type === 'wifi' && tpl.activeTpl === 'wifi', { type: tpl.type })
+  })
+
+  await step('T4 扫码与历史页', async () => {
+    console.log('【T4 扫码与历史页】')
+    await T(mp.switchTab('/pages/scan/scan'), '切扫码页')
+    const scan = await waitRoute('pages/scan/scan')
+    ok('扫码页渲染', scan.d.result === '')
+    await navTo('/pages/history/history')
+    const hist = await waitRoute('pages/history/history')
+    ok('历史页渲染(tab=all)', hist.d.tab === 'all')
+    // 不做 navBack:automator 的返回+switchTab 组合不稳,后续步骤统一 reLaunch 重置栈
+  })
+
+  await step('T5 登录门槛', async () => {
+    console.log('【T5 登录门槛】')
+    await T(mp.evaluate(() => { wx.removeStorageSync('qr-studio-token'); wx.removeStorageSync('qr-studio-user') }), '清登录态')
+    await reLaunch('/pages/codes/codes')
+    const codesGate = await waitRoute('pages/codes/codes')
+    ok('未登录显示登录引导', codesGate.d.logged === false)
+  })
+
+  await step('T6 微信一键登录', async () => {
+    console.log('【T6 微信一键登录(真实链路)】')
+    await T(mp.reLaunch('/pages/login/login'), '打开登录页')
+    await waitRoute('pages/login/login')
+    await callPage('handleLogin')
+    for (let i = 0; i < 40; i++) {
+      token = await T(mp.evaluate(() => wx.getStorageSync('qr-studio-token')), '读 token')
+      if (token) break
+      await delay(500)
+    }
+    ok('登录成功拿到 token', !!token)
+  })
+
+  await step('T7 存为活码', async () => {
+    console.log('【T7 存为活码】')
+    if (!token) return console.log('  (跳过:未登录)')
+    await reLaunch('/pages/index/index')
+    await waitRoute('pages/index/index')
+    await callPage('selectType', { currentTarget: { dataset: { key: 'url' } } })
+    await setPageData({ 'content.url': 'e2e.example.com/ui-test' })
+    await callPage('saveToCloud')
+    let saved = ''
+    for (let i = 0; i < 30; i++) {
+      saved = (await cur()).d.savedShareCode
+      if (saved) break
+      await delay(600)
+    }
+    ok('活码创建成功(shareCode 返回)', !!saved, saved)
+    if (saved) {
+      const listRes = await mpRequest('GET', 'https://qr.5945.top/api/codes')
+      const found = ((listRes.data && listRes.data.codes) || []).find((c) => c.shareCode === saved)
+      createdId = found ? found.id : ''
+      ok('活码出现在云端列表', !!found)
+    }
+  })
+
+  await step('T8 我的与看板', async () => {
+    console.log('【T8 我的与看板】')
+    await reLaunch('/pages/codes/codes')
+    await waitRoute('pages/codes/codes')
+    await delay(1000)
+    const cd = (await cur()).d
+    ok('我的页已登录且列表加载', cd.logged === true && Array.isArray(cd.codes), { logged: cd.logged })
+    await callPage('goBoard')
+    await waitRoute('pages/stats-board/stats-board')
+    await delay(1200)
+    const bd = (await cur()).d
+    ok('看板:总数与累计扫码为数字', typeof bd.totalScans === 'number' && Array.isArray(bd.codes), { total: bd.totalScans })
+    await T(mp.navigateBack(), '返回')
+  })
+
+  // ===== 清理测试活码 =====
+  if (createdId) {
+    const del = await mpRequest('DELETE', 'https://qr.5945.top/api/codes/' + createdId)
+    ok('清理测试活码', del.status === 200, del)
+  }
+
+  console.log('\n========================================')
+  console.log('UI E2E 结果: ' + passed + ' 通过 / ' + failed + ' 失败')
+  try { await mp.disconnect() } catch (_) {}
+  process.exit(failed ? 1 : 0)
+}
+
+main().catch(async (e) => {
+  console.error('UI E2E 异常:', e.message)
+  if (mp) {
+    try { await mp.disconnect() } catch (_) {}
+  }
+  process.exit(1)
+})

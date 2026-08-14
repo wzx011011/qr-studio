@@ -102,8 +102,8 @@
     </view>
   </view>
 
-  <!-- 预览 -->
-  <view wx:if="{{hasCode}}" class="card preview-card">
+  <!-- 预览(节点常驻,hidden 隐藏:canvas 需要先存在才能画码,不能用 wx:if) -->
+  <view class="card preview-card" hidden="{{!hasCode}}">
     <canvas type="2d" id="qrCanvas" class="qr-canvas"></canvas>
   </view>
 
