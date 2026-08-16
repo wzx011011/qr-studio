@@ -98,4 +98,12 @@ Page({
         break
     }
   },
+
+  onShareAppMessage() {
+    return require('../../utils/share').makeShare()
+  },
+  onShareTimeline() {
+    return require('../../utils/share').makeShare()
+  },
 })
+

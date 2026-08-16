@@ -28,6 +28,29 @@ Page({
     }
   },
 
+  /** 从转发链接进入: ?code=xxx 直达该活码内容 */
+  onLoad(options) {
+    if (options && options.code) {
+      this.setData({ result: 'https://qr.5945.top/share/' + options.code, isUrl: true })
+      this.resolveLive(options.code)
+    }
+  },
+
+  /** 转发给朋友: 扫到自家活码时转发直达内容, 否则转发小程序首页 */
+  onShareAppMessage() {
+    const meta = this.data.liveMeta
+    if (meta && meta.shareCode) {
+      return require('../../utils/share').makeShare({
+        title: (meta.title ? meta.title + ' · ' : '') + '码力活码',
+        path: '/pages/scan/scan?code=' + meta.shareCode,
+      })
+    }
+    return require('../../utils/share').makeShare()
+  },
+  onShareTimeline() {
+    return this.onShareAppMessage()
+  },
+
   handleScan() {
     wx.scanCode({
       onlyFromCamera: false,

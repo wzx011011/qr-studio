@@ -32,6 +32,10 @@
       <view wx:if="{{aiAnswer}}" class="ai-answer" user-select>{{aiAnswer}}</view>
     </view>
 
+    <view wx:if="{{liveMeta}}" class="share-row">
+      <button class="btn-mini share-btn" hover-class="btn-hover" open-type="share">📤 发给朋友</button>
+    </view>
+
     <button class="btn-mini copy-btn" hover-class="btn-hover" bindtap="copyResult">复制内容</button>
   </view>
 

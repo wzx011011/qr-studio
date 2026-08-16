@@ -520,11 +520,40 @@ Page({
 
   // ---------- 文件 ----------
   chooseFile() {
+    wx.showActionSheet({
+      itemList: ['📁 从微信聊天选择(文档/压缩包等)', '🖼️ 从手机相册选择(图片/视频)'],
+      success: (r) => {
+        if (r.tapIndex === 0) this.pickFromChat()
+        else if (r.tapIndex === 1) this.pickFromAlbum()
+      },
+      fail: () => {},
+    })
+  },
+
+  pickFromChat() {
     wx.chooseMessageFile({
       count: 1,
       success: (res) => {
         const f = res.tempFiles[0]
         this.setData({ fileMeta: { path: f.path, fileName: f.name, fileSize: f.size } })
+      },
+    })
+  },
+
+  pickFromAlbum() {
+    wx.chooseMedia({
+      count: 1,
+      mediaType: ['image', 'video'],
+      success: (res) => {
+        const f = res.tempFiles[0]
+        if (!f) return
+        const d = new Date()
+        const p = (n) => (n < 10 ? '0' + n : n)
+        const stamp = '' + d.getMonth() + 1 + p(d.getDate()) + '_' + p(d.getHours()) + p(d.getMinutes())
+        const isVideo = f.fileType === 'video'
+        // tempFilePath 无扩展名, 合成原始名让后端保留扩展(落地页靠它识别播放)
+        const name = (isVideo ? '相册视频_' : '相册图片_') + stamp + (isVideo ? '.mp4' : '.jpg')
+        this.setData({ fileMeta: { path: f.tempFilePath, fileName: name, fileSize: f.size } })
       },
     })
   },
@@ -537,7 +566,7 @@ Page({
       return
     }
     wx.showLoading({ title: '上传中', mask: true })
-    uploadFile(meta.path)
+    uploadFile(meta.path, meta.fileName)
       .then((up) => {
         wx.showLoading({ title: '保存中', mask: true })
         return createCode({
@@ -857,4 +886,12 @@ Page({
       },
     })
   },
+
+  onShareAppMessage() {
+    return require('../../utils/share').makeShare()
+  },
+  onShareTimeline() {
+    return require('../../utils/share').makeShare()
+  },
 })
+

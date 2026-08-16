@@ -134,7 +134,7 @@
         <view class="ic c-gray">📄</view>
         <view class="cell-main">
           <view class="cell-title">{{fileMeta?'重新选择文件':'选择文件'}}</view>
-          <view class="cell-sub">{{fileMeta?fileMeta.fileName:'从聊天记录中选择,支持文档/压缩包等'}}</view>
+          <view class="cell-sub">{{fileMeta?fileMeta.fileName:'微信聊天 / 手机相册均可选,支持文档/图片/视频等'}}</view>
         </view>
         <view class="cell-arrow">›</view>
       </view>

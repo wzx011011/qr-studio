@@ -1,11 +1,14 @@
 const { BASE_URL } = require('../config/index')
 const store = require('../utils/store')
 
-// 文件上传走 wx.uploadFile(非 wx.request),与后端 @fastify/multipart 兼容
-function uploadFile(filePath) {
+// 文件上传走 wx.uploadFile(非 wx.request),与后端 @fastify/multipart 兼容。
+// fileName 可选: 相册等 tempFilePath 无扩展名时传入原始名, 后端据此保留扩展名
+function uploadFile(filePath, fileName) {
   return new Promise((resolve, reject) => {
+    let url = BASE_URL + '/api/upload'
+    if (fileName) url += '?name=' + encodeURIComponent(fileName)
     wx.uploadFile({
-      url: BASE_URL + '/api/upload',
+      url,
       filePath,
       name: 'file',
       header: { Authorization: 'Bearer ' + (store.getToken() || '') },

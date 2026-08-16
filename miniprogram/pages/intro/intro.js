@@ -9,4 +9,12 @@ Page({
       { icon: '🔗', color: 'c-gold', title: '开放API', sub: '开发者接口调用(网页版)' },
     ],
   },
+
+  onShareAppMessage() {
+    return require('../../utils/share').makeShare()
+  },
+  onShareTimeline() {
+    return require('../../utils/share').makeShare()
+  },
 })
+

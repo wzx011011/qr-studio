@@ -188,4 +188,12 @@ Page({
   onCreatedItem(e) {
     wx.navigateTo({ url: '/pages/codes-stats/codes-stats?id=' + e.currentTarget.dataset.id })
   },
+
+  onShareAppMessage() {
+    return require('../../utils/share').makeShare()
+  },
+  onShareTimeline() {
+    return require('../../utils/share').makeShare()
+  },
 })
+
