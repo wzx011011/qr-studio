@@ -25,7 +25,8 @@
     "pages/subscriptions/subscriptions",
     "pages/filled/filled",
     "pages/batch-add/batch-add",
-    "pages/my-card/my-card"
+    "pages/my-card/my-card",
+    "pages/web-login/web-login"
   ],
   "window": {
     "navigationBarBackgroundColor": "#F6F7F9",

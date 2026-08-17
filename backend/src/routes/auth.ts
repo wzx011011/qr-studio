@@ -4,13 +4,35 @@ import { db } from '../db'
 import type { User } from '../db/schema'
 import { hashPassword, verifyPassword, publicUser } from '../lib/auth'
 import { generateId, generateApiKey } from '../lib/share-code'
-import { code2session } from '../lib/wx'
+import { code2session, getWxaCode } from '../lib/wx'
 
 const credentials = z.object({
   email: z.string().email(),
   password: z.string().min(8).max(72),
 })
 const registerSchema = credentials.extend({ name: z.string().min(1).max(40) })
+
+// ==== 网页微信扫码登录(经小程序确认, 统一微信身份) ====
+// 流程: 网页申请ticket+小程序码 → 用户微信扫码打开小程序确认页 → 小程序 wx.login+confirm
+//       → 网页轮询到 JWT 登录成功。ticket 5 分钟一次性。
+const WEB_LOGIN_PAGE = 'pages/web-login/web-login'
+const webTickets = new Map<string, { userId?: string; expiresAt: number }>()
+setInterval(() => {
+  const now = Date.now()
+  for (const [k, v] of webTickets) if (v.expiresAt < now) webTickets.delete(k)
+}, 30_000).unref()
+
+function findOrCreateByOpenid(openid: string): User {
+  let user = db.prepare('SELECT * FROM users WHERE openid = ?').get(openid) as unknown as User | undefined
+  if (!user) {
+    const id = generateId()
+    db.prepare(
+      'INSERT INTO users (id, email, name, passwordHash, openid) VALUES (?, ?, ?, ?, ?)',
+    ).run(id, `wx_${openid}@local`, '微信用户', hashPassword(generateId()), openid)
+    user = db.prepare('SELECT * FROM users WHERE id = ?').get(id) as unknown as User
+  }
+  return user
+}
 
 export const authRoutes: FastifyPluginAsync = async (app) => {
   app.post('/register', async (req, reply) => {
@@ -89,6 +111,49 @@ export const authRoutes: FastifyPluginAsync = async (app) => {
   })
 
   // 更新品牌名(白标, 付费功能: free 不可设置)
+  // 1) 网页申请登录票据 + 小程序码(公开; 未发布小程序用 trial 体验版码)
+  app.post('/web-login-ticket', async (req, reply) => {
+    const ticket = generateId().slice(0, 24)
+    webTickets.set(ticket, { expiresAt: Date.now() + 5 * 60_000 })
+    try {
+      const envVersion = (process.env.WX_ENV_VERSION as 'release' | 'trial') || 'trial'
+      const buf = await getWxaCode('t=' + ticket, WEB_LOGIN_PAGE, envVersion)
+      return { ticket, qrDataUrl: `data:image/png;base64,${buf.toString('base64')}` }
+    } catch (e) {
+      webTickets.delete(ticket)
+      return reply.code(502).send({ error: e instanceof Error ? e.message : '生成登录码失败' })
+    }
+  })
+
+  // 2) 网页轮询票据状态 → 登录成功返回 JWT
+  app.get<{ Params: { ticket: string } }>('/web-login-ticket/:ticket', async (req, reply) => {
+    const t = webTickets.get(req.params.ticket)
+    if (!t) return reply.code(410).send({ error: '二维码已过期,请刷新' })
+    if (!t.userId) return { status: 'pending' }
+    webTickets.delete(req.params.ticket)
+    const user = db.prepare('SELECT * FROM users WHERE id = ?').get(t.userId) as unknown as User | undefined
+    if (!user) return reply.code(410).send({ error: '登录状态异常,请重试' })
+    const token = app.jwt.sign({ sub: user.id }, { expiresIn: '7d' })
+    return { status: 'ok', user: publicUser(user), token }
+  })
+
+  // 3) 小程序确认: 微信 code + ticket → 绑定用户到票据
+  app.post('/web-login-confirm', async (req, reply) => {
+    const parsed = z.object({ code: z.string().min(1), ticket: z.string().min(1) }).safeParse(req.body)
+    if (!parsed.success) return reply.code(400).send({ error: '参数错误' })
+    const t = webTickets.get(parsed.data.ticket)
+    if (!t || t.expiresAt < Date.now()) return reply.code(410).send({ error: '二维码已过期' })
+    let openid: string
+    try {
+      openid = (await code2session(parsed.data.code)).openid
+    } catch {
+      return reply.code(400).send({ error: '微信登录失败' })
+    }
+    const user = findOrCreateByOpenid(openid)
+    t.userId = user.id
+    return { ok: true, name: user.name }
+  })
+
   app.patch('/me', { onRequest: [app.authenticate] }, async (req, reply) => {
     const { brandName } = (req.body ?? {}) as { brandName?: string | null }
     if (brandName != null && String(brandName).length > 30) {

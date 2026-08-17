@@ -41,3 +41,16 @@ export async function updateProfile(brandName: string | null) {
     body: JSON.stringify({ brandName }),
   })
 }
+
+// ==== 微信扫码登录(网页侧) ====
+export async function createWebLoginTicket() {
+  return http<{ ticket: string; qrDataUrl: string }>('/api/auth/web-login-ticket', { method: 'POST' })
+}
+
+export type WebLoginPoll =
+  | { status: 'pending' }
+  | { status: 'ok'; user: AuthUser; token: string }
+
+export async function pollWebLoginTicket(ticket: string) {
+  return http<WebLoginPoll>(`/api/auth/web-login-ticket/${ticket}`)
+}

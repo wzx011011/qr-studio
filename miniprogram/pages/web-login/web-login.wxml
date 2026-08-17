@@ -1,0 +1,22 @@
+<view class="page page-no-bar wl-page">
+  <view wx:if="{{status==='loading'}}" class="wl-icon">⏳</view>
+  <view wx:elif="{{status==='ok'}}" class="wl-icon">✅</view>
+  <view wx:elif="{{status==='invalid'}}" class="wl-icon">🤔</view>
+  <view wx:else class="wl-icon">❌</view>
+
+  <view wx:if="{{status==='loading'}}" class="wl-title">正在确认网页登录…</view>
+  <view wx:elif="{{status==='ok'}}">
+    <view class="wl-title">网页登录成功</view>
+    <view class="wl-sub">{{name ? name + ', 欢迎回来' : ''}} — 请回到电脑网页继续操作</view>
+  </view>
+  <view wx:elif="{{status==='invalid'}}">
+    <view class="wl-title">链接无效</view>
+    <view class="wl-sub">请使用网页上的最新二维码重新扫码</view>
+  </view>
+  <view wx:else>
+    <view class="wl-title">确认失败</view>
+    <view class="wl-sub">{{failMsg || '请重试'}}</view>
+  </view>
+
+  <button class="btn-main wl-btn" hover-class="btn-hover" bindtap="backHome">进入小程序</button>
+</view>

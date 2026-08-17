@@ -64,8 +64,13 @@ export async function msgSecCheck(content: string, openid: string): Promise<SecC
 /**
  * 生成小程序码(带参数, scene 限 32 字符)。返回 PNG Buffer。
  * page 留空用小程序默认页面; check_path=false 允许未发布页面。
+ * envVersion: release(正式)|trial(体验版)|develop — 小程序未发布时须用 trial 才能扫开
  */
-export async function getWxaCode(scene: string, page?: string): Promise<Buffer> {
+export async function getWxaCode(
+  scene: string,
+  page?: string,
+  envVersion: 'release' | 'trial' | 'develop' = 'release',
+): Promise<Buffer> {
   const token = await getAccessToken()
   const res = await fetch(`${WX_API}/wxa/getwxacodeunlimit?access_token=${token}`, {
     method: 'POST',
@@ -74,7 +79,7 @@ export async function getWxaCode(scene: string, page?: string): Promise<Buffer> 
       scene: scene.slice(0, 32),
       page,
       check_path: false,
-      env_version: 'release',
+      env_version: envVersion,
       width: 430,
     }),
     signal: AbortSignal.timeout(15000),
