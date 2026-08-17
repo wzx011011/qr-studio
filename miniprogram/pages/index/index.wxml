@@ -133,12 +133,19 @@
       <view class="file-pick" hover-class="cell-hover" bindtap="chooseFile">
         <view class="ic c-gray">📄</view>
         <view class="cell-main">
-          <view class="cell-title">{{fileMeta?'重新选择文件':'选择文件'}}</view>
-          <view class="cell-sub">{{fileMeta?fileMeta.fileName:'微信聊天 / 手机相册均可选,支持文档/图片/视频等'}}</view>
+          <view class="cell-title">{{fileMetas.length?'重新选择('+fileMetas.length+'个)':'选择文件(可多选)'}}</view>
+          <view class="cell-sub">{{fileMetas.length?'再点一次可重新选择全部':'微信聊天 / 手机相册均可选,支持文档/图片/视频等,最多9个合并一个码'}}</view>
         </view>
         <view class="cell-arrow">›</view>
       </view>
-      <button class="btn-main gen-btn" hover-class="btn-hover" bindtap="uploadAndSave">上传并生成二维码</button>
+      <view wx:if="{{fileMetas.length}}" class="b-filelist">
+        <view class="b-file-item" wx:for="{{fileMetas}}" wx:key="index">
+          <text class="b-file-name">{{item.fileName}}</text>
+          <text class="muted b-file-size" wx:if="{{item.sizeText}}">{{item.sizeText}}</text>
+          <view class="b-file-del" catchtap="removeFileItem" data-idx="{{index}}">✕</view>
+        </view>
+      </view>
+      <button class="btn-main gen-btn" hover-class="btn-hover" bindtap="uploadAndSave">上传并生成二维码{{fileMetas.length > 1 ? '(' + fileMetas.length + '个文件)' : ''}}</button>
     </view>
   </block>
 

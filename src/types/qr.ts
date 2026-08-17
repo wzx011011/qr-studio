@@ -170,6 +170,11 @@ export interface ImageContent {
   images: { url: string; caption?: string }[]
 }
 
+/** 文件码: 多文件合并一个码 */
+export interface FileContent {
+  files: { url: string; name: string; size: number }[]
+}
+
 /** 音视频码 */
 export interface MediaItem {
   url: string

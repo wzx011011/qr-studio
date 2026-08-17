@@ -9,7 +9,7 @@ import { formatFileSize } from '@/lib/share'
 import { buildPayload } from '@/lib/qr-payload'
 import FormFiller from '@/components/FormFiller'
 import type {
-  Block, DirectoryContent, FormDefinition, ImageContent, MediaContent, PageContent, PageStyle, WechatContent,
+  Block, DirectoryContent, FileContent, FormDefinition, ImageContent, MediaContent, PageContent, PageStyle, WechatContent,
 } from '@/types/qr'
 import { Card, CardContent } from '@/components/ui/card'
 import { Button } from '@/components/ui/button'
@@ -120,25 +120,42 @@ function renderContent(d: ShareData, code: string) {
   const c = d.content
   switch (d.type) {
     case 'file': {
-      const ext = (d.fileName || d.fileUrl || '').toLowerCase().split('.').pop() ?? ''
-      const isVideo = ['mp4', 'webm', 'mov', 'm4v', 'ogv', 'ogg'].includes(ext)
-      const isAudio = ['mp3', 'wav', 'm4a', 'aac', 'flac'].includes(ext)
+      // 多文件列表(新) 或 单文件(旧数据兼容)
+      const fc = c as unknown as FileContent | null
+      const files = fc?.files?.length
+        ? fc.files
+        : d.fileUrl
+        ? [{ url: d.fileUrl, name: d.fileName || '文件', size: d.fileSize ?? 0 }]
+        : []
+      if (!files.length) return <p className="py-6 text-center text-sm text-muted-foreground">暂无文件</p>
       return (
-        <div className="space-y-4">
-          <div className="flex items-center gap-3">
-            <FileText className="h-10 w-10 shrink-0 text-emerald-600" />
-            <div className="min-w-0">
-              <p className="truncate font-medium">{d.fileName || '文件'}</p>
-              {d.fileSize != null && <p className="text-xs text-muted-foreground">{formatFileSize(d.fileSize)}</p>}
-            </div>
-          </div>
-          {isVideo && <video src={d.fileUrl || undefined} controls className="w-full rounded-lg" />}
-          {isAudio && <audio src={d.fileUrl || undefined} controls className="w-full" />}
-          <Button asChild className="w-full bg-emerald-600 hover:bg-emerald-700">
-            <a href={d.fileUrl || '#'} download={d.fileName || undefined}>
-              <Download className="mr-2 h-4 w-4" /> 下载文件
-            </a>
-          </Button>
+        <div className="space-y-3">
+          {files.length > 1 && (
+            <p className="text-xs text-muted-foreground">共 {files.length} 个文件</p>
+          )}
+          {files.map((f, i) => {
+            const ext = (f.name || f.url || '').toLowerCase().split('.').pop() ?? ''
+            const isVideo = ['mp4', 'webm', 'mov', 'm4v', 'ogv', 'ogg'].includes(ext)
+            const isAudio = ['mp3', 'wav', 'm4a', 'aac', 'flac'].includes(ext)
+            return (
+              <div key={i} className="space-y-3 rounded-lg border p-3">
+                <div className="flex items-center gap-3">
+                  <FileText className="h-8 w-8 shrink-0 text-emerald-600" />
+                  <div className="min-w-0">
+                    <p className="truncate font-medium">{f.name}</p>
+                    {!!f.size && <p className="text-xs text-muted-foreground">{formatFileSize(f.size)}</p>}
+                  </div>
+                </div>
+                {isVideo && <video src={f.url} controls className="w-full rounded-lg" />}
+                {isAudio && <audio src={f.url} controls className="w-full" />}
+                <Button asChild className="w-full bg-emerald-600 hover:bg-emerald-700" size={files.length > 1 ? 'sm' : 'default'}>
+                  <a href={f.url} download={f.name}>
+                    <Download className="mr-2 h-4 w-4" /> 下载
+                  </a>
+                </Button>
+              </div>
+            )
+          })}
         </div>
       )
     }

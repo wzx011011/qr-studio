@@ -157,7 +157,7 @@ export default function Generator() {
   const [folder, setFolder] = useState('')
   const [taskFreq, setTaskFreq] = useState<'daily' | 'weekly' | ''>('')
   const [savedShareCode, setSavedShareCode] = useState<string | null>(null)
-  const [fileMeta, setFileMeta] = useState<{ fileUrl: string; fileName: string; fileSize: number } | null>(null)
+  const [fileMetas, setFileMetas] = useState<{ fileUrl: string; fileName: string; fileSize: number }[]>([])
   const [saving, setSaving] = useState(false)
 
   const previewRef = useRef<HTMLDivElement>(null)
@@ -191,7 +191,12 @@ export default function Generator() {
       }
       if (rec.style) setStyle({ ...DEFAULT_STYLE, ...rec.style })
       if (rec.type === 'file' && rec.fileUrl) {
-        setFileMeta({ fileUrl: rec.fileUrl, fileName: rec.fileName ?? '', fileSize: rec.fileSize ?? 0 })
+        const fc = rec.content as unknown as { files?: { url: string; name: string; size: number }[] } | null
+        if (fc?.files?.length) {
+          setFileMetas(fc.files.map((f) => ({ fileUrl: f.url, fileName: f.name, fileSize: f.size })))
+        } else if (rec.fileUrl) {
+          setFileMetas([{ fileUrl: rec.fileUrl, fileName: rec.fileName ?? '', fileSize: rec.fileSize ?? 0 }])
+        }
       }
       // 高级设置回填(密码不回显, 留空=不修改)
       setPassDirty(false)
@@ -272,7 +277,7 @@ export default function Generator() {
     if (editingId || savedShareCode) {
       setEditingId(null)
       setSavedShareCode(null)
-      setFileMeta(null)
+      setFileMetas([])
     }
     setPageBlocks([])
     setPageStyle({})
@@ -402,35 +407,44 @@ export default function Generator() {
     if (t.style) setStyle((s) => ({ ...s, ...t.style }))
     setEditingId(null)
     setSavedShareCode(null)
-    setFileMeta(null)
+    setFileMetas([])
     toast.success(`已套用模板「${t.name}」, 可继续修改`)
   }
 
   // file 类型:上传文件 → 自动创建/更新活码
-  const handleFileUpload = async (file: File) => {
+  // file 类型: 多文件上传 → 合并成一个活码(扫码看文件列表)
+  const handleFileUpload = async (files: File[]) => {
     if (!user) {
       toast.error('文件活码需要登录，请先登录')
       return
     }
+    if (!files.length) return
     try {
       setSaving(true)
-      const up = await uploadFile(file)
+      const metas: { fileUrl: string; fileName: string; fileSize: number }[] = []
+      for (const f of files.slice(0, 20)) {
+        const up = await uploadFile(f)
+        metas.push({ fileUrl: up.fileUrl, fileName: up.fileName, fileSize: up.fileSize })
+      }
+      const fileContent = { files: metas.map((m) => ({ url: m.fileUrl, name: m.fileName, size: m.fileSize })) }
       let shareCode: string
       if (editingId) {
         const { code } = await updateCode(editingId, {
-          type: 'file', fileUrl: up.fileUrl, fileName: up.fileName, fileSize: up.fileSize, ...advancedFields(),
+          type: 'file', fileUrl: metas[0].fileUrl, fileName: metas[0].fileName, fileSize: metas[0].fileSize,
+          content: fileContent as unknown as ContentState, ...advancedFields(),
         })
         shareCode = code.shareCode
       } else {
         const { code } = await createCode({
-          type: 'file', fileUrl: up.fileUrl, fileName: up.fileName, fileSize: up.fileSize, content, style, ...advancedFields(),
+          type: 'file', fileUrl: metas[0].fileUrl, fileName: metas[0].fileName, fileSize: metas[0].fileSize,
+          content: fileContent as unknown as ContentState, style, ...advancedFields(),
         })
         setEditingId(code.id)
         shareCode = code.shareCode
       }
       setSavedShareCode(shareCode)
-      setFileMeta({ fileUrl: up.fileUrl, fileName: up.fileName, fileSize: up.fileSize })
-      toast.success('文件已上传，二维码已生成')
+      setFileMetas(metas)
+      toast.success(`${metas.length} 个文件已上传，二维码已生成`)
     } catch (e) {
       toast.error(e instanceof ApiError ? e.message : '上传失败')
     } finally {
@@ -525,7 +539,7 @@ export default function Generator() {
     setStyle(item.style)
     setEditingId(null)
     setSavedShareCode(null)
-    setFileMeta(null)
+    setFileMetas([])
     toast.success('已恢复该历史记录的内容与样式')
   }
 
@@ -702,18 +716,25 @@ export default function Generator() {
               </div>
             ) : (
               <FileDropzone
-                onFile={handleFileUpload}
+                onFile={(f) => handleFileUpload([f])}
+                onFiles={handleFileUpload}
+                multiple
                 disabled={saving}
-                title={saving ? '上传中…' : '点击选择或拖拽文件到这里'}
-                hint="支持任意格式，单文件 ≤ 50MB。上传后生成可扫码下载的活码。"
+                title={saving ? '上传中…' : '点击选择或拖拽文件到这里(可多选)'}
+                hint="支持任意格式,可一次选多个文件合并成一个码,单文件 ≤ 50MB。"
               />
             )}
-            {fileMeta && (
-              <div className="rounded-lg border p-3 text-sm">
-                <p className="truncate font-medium">{fileMeta.fileName}</p>
-                <p className="text-xs text-muted-foreground">{formatFileSize(fileMeta.fileSize)}</p>
+            {fileMetas.length > 0 && (
+              <div className="space-y-2 rounded-lg border p-3 text-sm">
+                <p className="text-xs text-muted-foreground">已上传 {fileMetas.length} 个文件:</p>
+                {fileMetas.map((m, i) => (
+                  <div key={i} className="flex items-center justify-between gap-2">
+                    <p className="min-w-0 truncate font-medium">{m.fileName}</p>
+                    <span className="shrink-0 text-xs text-muted-foreground">{formatFileSize(m.fileSize)}</span>
+                  </div>
+                ))}
                 {savedShareCode && (
-                  <p className="mt-1 truncate text-xs text-emerald-600">{getShareUrl(savedShareCode)}</p>
+                  <p className="truncate text-xs text-emerald-600">{getShareUrl(savedShareCode)}</p>
                 )}
               </div>
             )}

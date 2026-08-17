@@ -6,6 +6,11 @@ const { isLoggedIn } = require('../../utils/auth')
 const { request } = require('../../utils/request')
 const { shareUrl, BASE_URL } = require('../../config/index')
 const tplLib = require('../../utils/templates')
+
+function fmtSize(n) {
+  if (!n) return ''
+  return n > 1048576 ? (n / 1048576).toFixed(1) + 'M' : Math.round(n / 1024) + 'K'
+}
 const history = require('../../utils/history')
 
 // 顶部横向标签(草料生码页七标签)
@@ -104,7 +109,7 @@ Page({
     savedShareCode: '',
     savedUrl: '',
     // 文件/图片/音视频
-    fileMeta: null,
+    fileMetas: [],
     imageList: [],
     mediaMeta: null,
     // 图文(高级编辑)
@@ -518,7 +523,7 @@ Page({
       })
   },
 
-  // ---------- 文件 ----------
+  // ---------- 文件(多文件合并一个码) ----------
   chooseFile() {
     wx.showActionSheet({
       itemList: ['📁 从微信聊天选择(文档/压缩包等)', '🖼️ 从手机相册选择(图片/视频)'],
@@ -532,61 +537,86 @@ Page({
 
   pickFromChat() {
     wx.chooseMessageFile({
-      count: 1,
+      count: 9,
       success: (res) => {
-        const f = res.tempFiles[0]
-        this.setData({ fileMeta: { path: f.path, fileName: f.name, fileSize: f.size } })
+        this.setData({
+          fileMetas: res.tempFiles.map((f) => ({ path: f.path, fileName: f.name, fileSize: f.size, sizeText: fmtSize(f.size) })),
+        })
       },
     })
   },
 
   pickFromAlbum() {
     wx.chooseMedia({
-      count: 1,
+      count: 9,
       mediaType: ['image', 'video'],
       success: (res) => {
-        const f = res.tempFiles[0]
-        if (!f) return
         const d = new Date()
         const p = (n) => (n < 10 ? '0' + n : n)
-        const stamp = '' + d.getMonth() + 1 + p(d.getDate()) + '_' + p(d.getHours()) + p(d.getMinutes())
-        const isVideo = f.fileType === 'video'
-        // tempFilePath 无扩展名, 合成原始名让后端保留扩展(落地页靠它识别播放)
-        const name = (isVideo ? '相册视频_' : '相册图片_') + stamp + (isVideo ? '.mp4' : '.jpg')
-        this.setData({ fileMeta: { path: f.tempFilePath, fileName: name, fileSize: f.size } })
+        const stamp = '' + (d.getMonth() + 1) + p(d.getDate()) + '_' + p(d.getHours()) + p(d.getMinutes())
+        this.setData({
+          fileMetas: res.tempFiles.map((f, i) => {
+            const isVideo = f.fileType === 'video'
+            const name =
+              (isVideo ? '相册视频_' : '相册图片_') + stamp + '_' + (i + 1) + (isVideo ? '.mp4' : '.jpg')
+            return { path: f.tempFilePath, fileName: name, fileSize: f.size, sizeText: fmtSize(f.size) }
+          }),
+        })
       },
     })
   },
 
+  removeFileItem(e) {
+    const idx = e.currentTarget.dataset.idx
+    const list = this.data.fileMetas
+    list.splice(idx, 1)
+    this.setData({ fileMetas: list })
+  },
+
   uploadAndSave() {
     if (!this.needLogin()) return
-    const meta = this.data.fileMeta
-    if (!meta) {
+    const metas = this.data.fileMetas || []
+    if (!metas.length) {
       wx.showToast({ title: '请先选择文件', icon: 'none' })
       return
     }
-    wx.showLoading({ title: '上传中', mask: true })
-    uploadFile(meta.path, meta.fileName)
-      .then((up) => {
+    wx.showLoading({ title: '上传中 0/' + metas.length, mask: true })
+    const uploaded = []
+    const next = (i) => {
+      if (i >= metas.length) {
         wx.showLoading({ title: '保存中', mask: true })
-        return createCode({
+        createCode({
           type: 'file',
-          title: meta.fileName,
-          fileUrl: up.fileUrl,
-          fileName: up.fileName,
-          fileSize: up.fileSize,
+          title: metas.length > 1 ? metas.length + ' 个文件' : metas[0].fileName,
+          fileUrl: uploaded[0].fileUrl,
+          fileName: uploaded[0].fileName,
+          fileSize: uploaded[0].fileSize,
+          content: { files: uploaded.map((u) => ({ url: u.fileUrl, name: u.fileName, size: u.fileSize })) },
           style: this.data.style,
         })
-      })
-      .then((code) => {
-        wx.hideLoading()
-        this.applySaved(code)
-        wx.showToast({ title: '已存为活码', icon: 'success' })
-      })
-      .catch((e) => {
-        wx.hideLoading()
-        wx.showToast({ title: (e && e.message) || '失败', icon: 'none' })
-      })
+          .then((code) => {
+            wx.hideLoading()
+            this.applySaved(code)
+            wx.showToast({ title: '已存为活码', icon: 'success' })
+          })
+          .catch((e) => {
+            wx.hideLoading()
+            wx.showToast({ title: (e && e.message) || '失败', icon: 'none' })
+          })
+        return
+      }
+      wx.showLoading({ title: '上传中 ' + (i + 1) + '/' + metas.length, mask: true })
+      uploadFile(metas[i].path, metas[i].fileName)
+        .then((up) => {
+          uploaded.push(up)
+          next(i + 1)
+        })
+        .catch(() => {
+          wx.hideLoading()
+          wx.showToast({ title: '第 ' + (i + 1) + ' 个文件上传失败', icon: 'none' })
+        })
+    }
+    next(0)
   },
 
   // ---------- 图片码 ----------
@@ -745,7 +775,7 @@ Page({
 
     // 文件/图文/表单走专属流程,其余类型在文本标签下渲染表单
     if (tpl.type === 'file') {
-      this.setData({ tab: 'file', fileMeta: null })
+      this.setData({ tab: 'file', fileMetas: [] })
       wx.showToast({ title: '已套用「' + tpl.name + '」', icon: 'none' })
       return
     }
@@ -777,7 +807,7 @@ Page({
       style,
       hasCode: false,
       savedShareCode: '',
-      fileMeta: null,
+      fileMetas: [],
       pageTitle: '',
       pageBlocks: [],
       advEdit: tpl.type === 'page',

@@ -311,3 +311,10 @@
   font-size: 28rpx;
   padding: 24rpx 0;
 }
+
+/* 多文件列表 */
+.b-filelist { margin-top: 12rpx; }
+.b-file-item { display: flex; align-items: center; gap: 12rpx; padding: 12rpx 16rpx; background: #F6F7F9; border-radius: 12rpx; margin-bottom: 8rpx; }
+.b-file-name { flex: 1; min-width: 0; font-size: 24rpx; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.b-file-size { font-size: 20rpx; flex-shrink: 0; }
+.b-file-del { flex-shrink: 0; color: #e5484d; padding: 4rpx 8rpx; font-size: 26rpx; }

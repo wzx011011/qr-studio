@@ -3,6 +3,9 @@ import { UploadCloud } from 'lucide-react'
 
 interface Props {
   onFile: (file: File) => void
+  /** 多选: onFiles 回调全部文件(onFile 不再触发) */
+  onFiles?: (files: File[]) => void
+  multiple?: boolean
   accept?: string
   title?: string
   hint?: string
@@ -14,6 +17,8 @@ interface Props {
 /** 通用文件拖拽 / 点击上传区(从 Decoder 的拖拽逻辑抽出) */
 export default function FileDropzone({
   onFile,
+  onFiles,
+  multiple = false,
   accept = '*/*',
   title = '点击选择或拖拽文件到这里',
   hint,
@@ -23,6 +28,12 @@ export default function FileDropzone({
 }: Props) {
   const [dragging, setDragging] = useState(false)
   const inputRef = useRef<HTMLInputElement>(null)
+  const emit = (list: FileList | File[]) => {
+    const arr = Array.from(list as ArrayLike<File>)
+    if (!arr.length) return
+    if (multiple && onFiles) onFiles(arr)
+    else onFile(arr[0])
+  }
 
   return (
     <div className={className}>
@@ -30,11 +41,11 @@ export default function FileDropzone({
         ref={inputRef}
         type="file"
         accept={accept}
+        multiple={multiple}
         className="hidden"
         disabled={disabled}
         onChange={(e) => {
-          const f = e.target.files?.[0]
-          if (f) onFile(f)
+          emit(e.target.files ?? [])
           e.target.value = ''
         }}
       />
@@ -48,8 +59,7 @@ export default function FileDropzone({
         onDrop={(e) => {
           e.preventDefault()
           setDragging(false)
-          const f = e.dataTransfer.files?.[0]
-          if (f) onFile(f)
+          emit(e.dataTransfer.files)
         }}
         className={`flex cursor-pointer flex-col items-center justify-center gap-3 rounded-xl border-2 border-dashed px-6 py-12 text-center transition ${
           dragging
