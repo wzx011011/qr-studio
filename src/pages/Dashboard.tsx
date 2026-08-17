@@ -1,11 +1,13 @@
 import { useEffect, useMemo, useRef, useState } from 'react'
 import { useNavigate } from 'react-router'
 import QRCodeStyling from 'qr-code-styling'
-import { Copy, Trash2, Pencil, ExternalLink, BarChart3, ListChecks, QrCode as QrIcon, UserPlus, KeyRound, X } from 'lucide-react'
+import { Copy, Trash2, Pencil, ExternalLink, BarChart3, ListChecks, QrCode as QrIcon, UserPlus, KeyRound, X, Palette } from 'lucide-react'
 import { toast } from 'sonner'
 import { listCodes, deleteCode, listCollaborators, addCollaborator, removeCollaborator, type QrRecord, type Collaborator } from '@/api/codes'
 import { getApiKey } from '@/api/auth'
 import { getShareUrl } from '@/lib/share'
+import { setHandoff } from '@/lib/beautify-store'
+import { DEFAULT_STYLE } from '@/types/qr'
 import { ApiError } from '@/lib/http'
 import { useAuth } from '@/context/AuthContext'
 import { CONTENT_TYPE_LABELS, type FormDefinition, type FormField } from '@/types/qr'
@@ -221,6 +223,22 @@ export default function Dashboard() {
                     </Button>
                     <Button size="sm" variant="outline" onClick={() => onEdit(c)}>
                       <Pencil className="mr-1 h-3.5 w-3.5" /> 编辑
+                    </Button>
+                    <Button
+                      size="sm"
+                      variant="outline"
+                      onClick={() => {
+                        // 直接进美化编辑器改样式,保存即 PATCH 回该活码
+                        setHandoff({
+                          payload: getShareUrl(c.shareCode),
+                          style: { ...DEFAULT_STYLE, ...(c.style ?? {}) },
+                          codeId: c.id,
+                          title: c.title ?? undefined,
+                        })
+                        navigate('/beautify')
+                      }}
+                    >
+                      <Palette className="mr-1 h-3.5 w-3.5" /> 美化
                     </Button>
                     <Button size="sm" variant="outline" onClick={() => setStatsId(c.id)}>
                       <BarChart3 className="mr-1 h-3.5 w-3.5" /> 统计

@@ -68,6 +68,16 @@ export interface StyleState {
   bgImage: string | null
   /** 码下方文字标签(印刷在码图内) */
   labelText: string
+  /** 文字标签位置(码上/码中/码下) */
+  labelPosition: 'top' | 'middle' | 'bottom'
+  /** Logo 图标(emoji,优先于上传图片;与小程序端一致) */
+  logoIcon: string
+  /** Logo 衬底形状 */
+  logoShape: 'square' | 'rounded' | 'circle'
+  /** Logo 投影 */
+  logoShadow: boolean
+  /** 点密度增量(0=自动;>0 码点更密更细,内容过长自动回退) */
+  densityAdd: number
 }
 
 export interface HistoryItem {
@@ -129,6 +139,11 @@ export const DEFAULT_STYLE: StyleState = {
   cornerColor: null,
   bgImage: null,
   labelText: '',
+  labelPosition: 'bottom',
+  logoIcon: '',
+  logoShape: 'rounded',
+  logoShadow: false,
+  densityAdd: 0,
 }
 
 /** 一键美化模板:对 StyleState 的部分覆盖(通常颜色 + 码型) */

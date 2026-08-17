@@ -1,20 +1,17 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
-import QRCodeStyling from 'qr-code-styling'
 import {
   Type, Link2, Wifi, ContactRound, Phone, MessageSquare, Mail, FileText,
-  Download, Copy, ImagePlus, Trash2, History, RotateCcw, Save, LogIn, ClipboardList, Newspaper,
+  Download, Copy, Trash2, History, RotateCcw, Save, LogIn, ClipboardList, Newspaper, Palette,
   ListTree, Image as ImageIcon, Film, CircleDashed, MessageCircle,
 } from 'lucide-react'
 import { toast } from 'sonner'
-import { Link } from 'react-router'
+import { Link, useNavigate } from 'react-router'
 import { Card, CardContent, CardHeader, CardTitle } from '@/components/ui/card'
 import { Button } from '@/components/ui/button'
 import { Input } from '@/components/ui/input'
 import { Textarea } from '@/components/ui/textarea'
 import { Label } from '@/components/ui/label'
-import { Slider } from '@/components/ui/slider'
 import { Switch } from '@/components/ui/switch'
-import { Separator } from '@/components/ui/separator'
 import {
   Select, SelectContent, SelectItem, SelectTrigger, SelectValue,
 } from '@/components/ui/select'
@@ -22,6 +19,8 @@ import { Tabs, TabsList, TabsTrigger } from '@/components/ui/tabs'
 import FileDropzone from '@/components/FileDropzone'
 import { useAuth } from '@/context/AuthContext'
 import { buildPayload } from '@/lib/qr-payload'
+import { compositeLabel, useStyledQr } from '@/lib/qr-image'
+import { setHandoff, takeResult } from '@/lib/beautify-store'
 import { getShareUrl, formatFileSize } from '@/lib/share'
 import { createCode, updateCode, type QrRecord } from '@/api/codes'
 import { uploadFile } from '@/api/upload'
@@ -57,24 +56,6 @@ const DOT_TYPES = [
   { value: 'classy-rounded', label: '圆花瓣' },
 ] as const
 
-const CORNER_SQUARE_TYPES = [
-  { value: 'square', label: '方块' },
-  { value: 'extra-rounded', label: '圆角' },
-  { value: 'dot', label: '圆形' },
-] as const
-
-const CORNER_DOT_TYPES = [
-  { value: 'square', label: '方块' },
-  { value: 'dot', label: '圆形' },
-] as const
-
-const EC_LEVELS = [
-  { value: 'L', label: 'L · 7%（容量最大）' },
-  { value: 'M', label: 'M · 15%（推荐）' },
-  { value: 'Q', label: 'Q · 25%' },
-  { value: 'H', label: 'H · 30%（加 Logo 推荐）' },
-] as const
-
 function loadHistory(): HistoryItem[] {
   try {
     const raw = localStorage.getItem(HISTORY_KEY)
@@ -92,59 +73,11 @@ function toLocalInput(unix: number | null): string {
   return `${d.getFullYear()}-${pad(d.getMonth() + 1)}-${pad(d.getDate())}T${pad(d.getHours())}:${pad(d.getMinutes())}`
 }
 
-/** 样式 → qr-code-styling 选项(渐变/定位角色/背景图) */
-function qrStyleOptions(style: StyleState) {
-  const g = style.fgGradient
-  const dotsColor = g?.enabled
-    ? ({ type: g.type, rotation: g.type === 'linear' ? Math.PI / 4 : 0, colorStops: [{ offset: 0, color: g.from }, { offset: 1, color: g.to }] } as unknown as string)
-    : style.fgColor
-  const corner = style.cornerColor || style.fgColor
-  return {
-    dotsOptions: { color: dotsColor, type: style.dotType },
-    backgroundOptions: style.bgImage ? { image: style.bgImage } : { color: style.bgColor },
-    cornersSquareOptions: { color: corner, type: style.cornerSquareType },
-    cornersDotOptions: { color: corner, type: style.cornerDotType },
-  }
-}
-
-function makeQR(style: StyleState, data: string): QRCodeStyling {
-  return new QRCodeStyling({
-    width: style.size,
-    height: style.size,
-    type: 'canvas',
-    data: data || '码力二维码',
-    margin: style.margin,
-    qrOptions: { errorCorrectionLevel: style.ecLevel },
-    image: style.logo ?? undefined,
-    imageOptions: {
-      crossOrigin: 'anonymous',
-      margin: style.logoMargin,
-      imageSize: style.logoSize,
-      hideBackgroundDots: style.hideBgDots,
-    },
-    ...qrStyleOptions(style),
-  })
-}
-
-function ColorField({ label, value, onChange }: { label: string; value: string; onChange: (v: string) => void }) {
-  return (
-    <div className="space-y-1.5">
-      <Label className="text-xs text-muted-foreground">{label}</Label>
-      <div className="flex items-center gap-2">
-        <input
-          type="color"
-          value={value}
-          onChange={(e) => onChange(e.target.value)}
-          className="h-9 w-12 cursor-pointer rounded-md border border-input bg-transparent p-1"
-        />
-        <Input value={value} onChange={(e) => onChange(e.target.value)} className="h-9 font-mono text-xs" />
-      </div>
-    </div>
-  )
-}
+/** 样式 → qr-code-styling 选项与实例创建已抽到 lib/qr-image(美化编辑器页共用) */
 
 export default function Generator() {
   const { user } = useAuth()
+  const navigate = useNavigate()
   const [content, setContent] = useState<ContentState>(DEFAULT_CONTENT)
   const [style, setStyle] = useState<StyleState>(DEFAULT_STYLE)
   const [history, setHistory] = useState<HistoryItem[]>(loadHistory)
@@ -173,9 +106,6 @@ export default function Generator() {
   const [saving, setSaving] = useState(false)
 
   const previewRef = useRef<HTMLDivElement>(null)
-  const qrRef = useRef<QRCodeStyling | null>(null)
-  const logoInputRef = useRef<HTMLInputElement>(null)
-  const bgImgInputRef = useRef<HTMLInputElement>(null)
 
   // 编辑模式:从 Dashboard 跳转过来时,sessionStorage 里带已有码
   useEffect(() => {
@@ -235,45 +165,20 @@ export default function Generator() {
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [content, savedShareCode])
 
-  // 初始化 QR 实例
-  useEffect(() => {
-    const qr = makeQR(DEFAULT_STYLE, payload)
-    qrRef.current = qr
-    if (previewRef.current) {
-      previewRef.current.innerHTML = ''
-      qr.append(previewRef.current)
-    }
-    // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [])
+  // 预览实例(创建/防抖更新/Logo 烘焙统一在 lib/qr-image 的 hook 内)
+  const qrRef = useStyledQr(previewRef, style, payload || '码力二维码')
 
-  // 内容 / 样式变化 → 防抖更新
+  // 美化编辑器返回:应用编辑结果
   useEffect(() => {
-    const t = window.setTimeout(() => {
-      qrRef.current?.update({
-        data: payload || '码力二维码',
-        width: style.size,
-        height: style.size,
-        margin: style.margin,
-        qrOptions: { errorCorrectionLevel: style.ecLevel },
-        image: style.logo ?? undefined,
-        imageOptions: {
-          crossOrigin: 'anonymous',
-          margin: style.logoMargin,
-          imageSize: style.logoSize,
-          hideBackgroundDots: style.hideBgDots,
-        },
-        ...qrStyleOptions(style),
-      })
-    }, 200)
-    return () => window.clearTimeout(t)
-  }, [payload, style])
+    const r = takeResult()
+    if (r) {
+      setStyle(r)
+      toast.success('已应用美化样式')
+    }
+  }, [])
 
   const patchContent = useCallback(<K extends keyof ContentState>(key: K, value: ContentState[K]) => {
     setContent((c) => ({ ...c, [key]: value }))
-  }, [])
-
-  const patchStyle = useCallback(<K extends keyof StyleState>(key: K, value: StyleState[K]) => {
-    setStyle((s) => ({ ...s, [key]: value }))
   }, [])
 
   // 一键套用模板(合并颜色 + 码型,不影响 logo/尺寸等)
@@ -295,23 +200,6 @@ export default function Generator() {
     setImageItems([])
     setMediaItems([])
     setWechatInfo({})
-  }
-
-  const handleLogoUpload = (file: File | undefined) => {
-    if (!file) return
-    if (!file.type.startsWith('image/')) {
-      toast.error('请选择图片文件')
-      return
-    }
-    const reader = new FileReader()
-    reader.onload = () => {
-      patchStyle('logo', reader.result as string)
-      if (style.ecLevel !== 'H' && style.ecLevel !== 'Q') {
-        patchStyle('ecLevel', 'H')
-        toast.info('已自动将容错级别调整为 H，确保加 Logo 后仍可识别')
-      }
-    }
-    reader.readAsDataURL(file)
   }
 
   const blobToDataUrl = (blob: Blob): Promise<string> =>
@@ -358,36 +246,17 @@ export default function Generator() {
       )
       return
     }
-    // 有文字标签时(PNG/JPG): 码图 + 底部文字条合成后下载
+    // 有文字标签时(PNG/JPG): 码图 + 文字(码上/码中/码下)合成后下载
     if (style.labelText.trim() && ext !== 'svg') {
       try {
         const raw = await qrRef.current?.getRawData(ext)
         if (!raw) throw new Error('empty')
         const blob = raw instanceof Blob ? raw : new Blob([raw as BlobPart])
-        const dataUrl = await blobToDataUrl(blob)
-        const img = await new Promise<HTMLImageElement>((res, rej) => {
-          const im = new Image()
-          im.onload = () => res(im)
-          im.onerror = rej
-          im.src = dataUrl
-        })
-        const labelH = Math.round(style.size * 0.12)
-        const canvas = document.createElement('canvas')
-        canvas.width = style.size
-        canvas.height = style.size + labelH
-        const ctx = canvas.getContext('2d')!
-        ctx.fillStyle = style.bgColor
-        ctx.fillRect(0, 0, canvas.width, canvas.height)
-        ctx.drawImage(img, 0, 0)
-        ctx.fillStyle = style.fgGradient.enabled ? style.fgGradient.from : style.fgColor
-        ctx.font = `600 ${Math.round(labelH * 0.45)}px sans-serif`
-        ctx.textAlign = 'center'
-        ctx.textBaseline = 'middle'
-        ctx.fillText(style.labelText.trim(), canvas.width / 2, style.size + labelH / 2)
-        const out = canvas.toDataURL(ext === 'png' ? 'image/png' : 'image/jpeg', 0.92)
+        const url = await compositeLabel(blob, style, ext)
+        if (!url) throw new Error('composite failed')
         const a = document.createElement('a')
-        a.href = out
-        a.download = `qrcode-${Date.now()}.${ext}`
+        a.href = url
+        a.download = `qrcode-${Date.now()}.${ext === 'jpeg' ? 'jpg' : ext}`
         a.click()
         await pushHistory()
         toast.success(`已下载 ${ext.toUpperCase()} 图片`)
@@ -1033,209 +902,39 @@ export default function Generator() {
           </CardContent>
         </Card>
 
+        {/* 美化样式:独立编辑器页(草料网页同款),此处为快速入口 */}
         <Card>
           <CardHeader className="pb-4">
             <CardTitle className="text-base">2. 美化样式</CardTitle>
           </CardHeader>
-          <CardContent className="space-y-5">
+          <CardContent className="space-y-4">
             <div className="space-y-2">
-              <Label className="text-xs text-muted-foreground">样式模板(一键美化,可继续微调)</Label>
+              <Label className="text-xs text-muted-foreground">快速美化模板(一键套用,可再进编辑器微调)</Label>
               <StylePresets current={style} onApply={applyPreset} />
             </div>
 
-            <div className="grid grid-cols-2 gap-4">
-              <ColorField label="前景色" value={style.fgColor} onChange={(v) => patchStyle('fgColor', v)} />
-              <ColorField label="背景色" value={style.bgColor} onChange={(v) => patchStyle('bgColor', v)} />
+            {/* 当前样式摘要 */}
+            <div className="flex flex-wrap items-center gap-2 rounded-lg border bg-muted/30 px-3 py-2 text-xs text-muted-foreground">
+              <span className="inline-block h-4 w-4 rounded-sm border" style={{ background: style.fgColor }} />
+              <span className="inline-block h-4 w-4 rounded-sm border" style={{ background: style.bgColor }} />
+              <span>码点 {DOT_TYPES.find((d) => d.value === style.dotType)?.label ?? style.dotType}</span>
+              {style.fgGradient.enabled && <span className="rounded-full bg-sky-50 px-2 py-0.5 text-sky-700">渐变</span>}
+              {style.cornerColor && <span className="rounded-full bg-amber-50 px-2 py-0.5 text-amber-700">定位角配色</span>}
+              {(style.logo || style.logoIcon) && <span className="rounded-full bg-violet-50 px-2 py-0.5 text-violet-700">Logo{style.logoIcon ? '(图标)' : ''}</span>}
+              {style.labelText.trim() && <span className="rounded-full bg-emerald-50 px-2 py-0.5 text-emerald-700">文字·{style.labelPosition === 'top' ? '码上' : style.labelPosition === 'middle' ? '码中' : '码下'}</span>}
+              {style.bgImage && <span className="rounded-full bg-pink-50 px-2 py-0.5 text-pink-700">背景图</span>}
             </div>
 
-            <div className="grid grid-cols-3 gap-3">
-              <div className="space-y-1.5">
-                <Label className="text-xs text-muted-foreground">码点样式</Label>
-                <Select value={style.dotType} onValueChange={(v) => patchStyle('dotType', v as StyleState['dotType'])}>
-                  <SelectTrigger><SelectValue /></SelectTrigger>
-                  <SelectContent>
-                    {DOT_TYPES.map((d) => <SelectItem key={d.value} value={d.value}>{d.label}</SelectItem>)}
-                  </SelectContent>
-                </Select>
-              </div>
-              <div className="space-y-1.5">
-                <Label className="text-xs text-muted-foreground">定位格外框</Label>
-                <Select value={style.cornerSquareType} onValueChange={(v) => patchStyle('cornerSquareType', v as StyleState['cornerSquareType'])}>
-                  <SelectTrigger><SelectValue /></SelectTrigger>
-                  <SelectContent>
-                    {CORNER_SQUARE_TYPES.map((d) => <SelectItem key={d.value} value={d.value}>{d.label}</SelectItem>)}
-                  </SelectContent>
-                </Select>
-              </div>
-              <div className="space-y-1.5">
-                <Label className="text-xs text-muted-foreground">定位格内点</Label>
-                <Select value={style.cornerDotType} onValueChange={(v) => patchStyle('cornerDotType', v as StyleState['cornerDotType'])}>
-                  <SelectTrigger><SelectValue /></SelectTrigger>
-                  <SelectContent>
-                    {CORNER_DOT_TYPES.map((d) => <SelectItem key={d.value} value={d.value}>{d.label}</SelectItem>)}
-                  </SelectContent>
-                </Select>
-              </div>
-            </div>
-
-            <div className="grid grid-cols-2 gap-6">
-              <div className="space-y-2">
-                <div className="flex justify-between">
-                  <Label className="text-xs text-muted-foreground">图片尺寸</Label>
-                  <span className="text-xs font-mono text-muted-foreground">{style.size}px</span>
-                </div>
-                <Slider min={200} max={1200} step={50} value={[style.size]} onValueChange={([v]) => patchStyle('size', v)} />
-              </div>
-              <div className="space-y-2">
-                <div className="flex justify-between">
-                  <Label className="text-xs text-muted-foreground">边距</Label>
-                  <span className="text-xs font-mono text-muted-foreground">{style.margin} 格</span>
-                </div>
-                <Slider min={0} max={10} step={1} value={[style.margin]} onValueChange={([v]) => patchStyle('margin', v)} />
-              </div>
-            </div>
-
-            <div className="space-y-1.5">
-              <Label className="text-xs text-muted-foreground">容错级别</Label>
-              <Select value={style.ecLevel} onValueChange={(v) => patchStyle('ecLevel', v as StyleState['ecLevel'])}>
-                <SelectTrigger><SelectValue /></SelectTrigger>
-                <SelectContent>
-                  {EC_LEVELS.map((l) => <SelectItem key={l.value} value={l.value}>{l.label}</SelectItem>)}
-                </SelectContent>
-              </Select>
-            </div>
-
-            {/* ===== 高级样式(参考草料美化) ===== */}
-            <Separator />
-            <div className="space-y-4">
-              <Label className="text-xs font-medium text-muted-foreground">高级样式</Label>
-
-              {/* 前景渐变 */}
-              <div className="space-y-2">
-                <div className="flex items-center gap-2">
-                  <Switch
-                    id="fg-grad"
-                    checked={style.fgGradient.enabled}
-                    onCheckedChange={(v) => patchStyle('fgGradient', { ...style.fgGradient, enabled: v })}
-                  />
-                  <Label htmlFor="fg-grad" className="cursor-pointer text-sm font-normal">码点渐变色</Label>
-                </div>
-                {style.fgGradient.enabled && (
-                  <div className="flex items-center gap-2">
-                    <input type="color" value={style.fgGradient.from} onChange={(e) => patchStyle('fgGradient', { ...style.fgGradient, from: e.target.value })} className="h-8 w-10 cursor-pointer rounded border" />
-                    <span className="text-xs text-muted-foreground">→</span>
-                    <input type="color" value={style.fgGradient.to} onChange={(e) => patchStyle('fgGradient', { ...style.fgGradient, to: e.target.value })} className="h-8 w-10 cursor-pointer rounded border" />
-                    <Select value={style.fgGradient.type} onValueChange={(v) => patchStyle('fgGradient', { ...style.fgGradient, type: v as 'linear' | 'radial' })}>
-                      <SelectTrigger className="h-8 w-24 text-xs"><SelectValue /></SelectTrigger>
-                      <SelectContent>
-                        <SelectItem value="linear">线性</SelectItem>
-                        <SelectItem value="radial">径向</SelectItem>
-                      </SelectContent>
-                    </Select>
-                  </div>
-                )}
-              </div>
-
-              {/* 定位角独立颜色 */}
-              <div className="flex items-center gap-2">
-                <Switch
-                  id="corner-color"
-                  checked={style.cornerColor != null}
-                  onCheckedChange={(v) => patchStyle('cornerColor', v ? '#f59e0b' : null)}
-                />
-                <Label htmlFor="corner-color" className="cursor-pointer text-sm font-normal">定位角独立配色</Label>
-                {style.cornerColor != null && (
-                  <input type="color" value={style.cornerColor} onChange={(e) => patchStyle('cornerColor', e.target.value)} className="ml-auto h-8 w-10 cursor-pointer rounded border" />
-                )}
-              </div>
-
-              {/* 背景图 */}
-              <div className="flex items-center gap-2">
-                <input
-                  ref={bgImgInputRef}
-                  type="file"
-                  accept="image/*"
-                  className="hidden"
-                  onChange={(e) => {
-                    const f = e.target.files?.[0]
-                    e.target.value = ''
-                    if (!f) return
-                    const reader = new FileReader()
-                    reader.onload = () => patchStyle('bgImage', reader.result as string)
-                    reader.readAsDataURL(f)
-                  }}
-                />
-                <Button variant="outline" size="sm" onClick={() => bgImgInputRef.current?.click()}>
-                  {style.bgImage ? '更换背景图' : '上传背景图'}
-                </Button>
-                {style.bgImage && (
-                  <>
-                    <img src={style.bgImage} alt="" className="h-8 w-12 rounded border object-cover" />
-                    <Button variant="ghost" size="sm" className="h-7 text-xs text-destructive" onClick={() => patchStyle('bgImage', null)}>移除</Button>
-                  </>
-                )}
-              </div>
-
-              {/* 码下文字标签 */}
-              <div className="space-y-1.5">
-                <Label className="text-xs text-muted-foreground">码下方文字(随码一起导出)</Label>
-                <Input
-                  placeholder="如: 扫码查看详情"
-                  value={style.labelText}
-                  onChange={(e) => patchStyle('labelText', e.target.value)}
-                  maxLength={20}
-                  className="h-9"
-                />
-              </div>
-            </div>
-
-            <Separator />
-
-            <div className="space-y-3">
-              <div className="flex items-center justify-between">
-                <Label>中心 Logo</Label>
-                {style.logo && (
-                  <Button variant="ghost" size="sm" className="h-7 text-xs text-destructive" onClick={() => patchStyle('logo', null)}>
-                    <Trash2 className="mr-1 h-3.5 w-3.5" /> 移除
-                  </Button>
-                )}
-              </div>
-              <input
-                ref={logoInputRef}
-                type="file"
-                accept="image/*"
-                className="hidden"
-                onChange={(e) => handleLogoUpload(e.target.files?.[0])}
-              />
-              <div className="flex items-center gap-3">
-                <Button variant="outline" size="sm" onClick={() => logoInputRef.current?.click()}>
-                  <ImagePlus className="mr-1.5 h-4 w-4" />
-                  {style.logo ? '更换 Logo' : '上传 Logo'}
-                </Button>
-                {style.logo && (
-                  <img src={style.logo} alt="logo" className="h-10 w-10 rounded-md border object-contain" />
-                )}
-              </div>
-              {style.logo && (
-                <div className="space-y-4 pt-1">
-                  <div className="space-y-2">
-                    <div className="flex justify-between">
-                      <Label className="text-xs text-muted-foreground">Logo 大小</Label>
-                      <span className="text-xs font-mono text-muted-foreground">{Math.round(style.logoSize * 100)}%</span>
-                    </div>
-                    <Slider min={0.15} max={0.5} step={0.05} value={[style.logoSize]} onValueChange={([v]) => patchStyle('logoSize', v)} />
-                  </div>
-                  <div className="flex items-center gap-2">
-                    <Switch
-                      id="hide-dots"
-                      checked={style.hideBgDots}
-                      onCheckedChange={(v) => patchStyle('hideBgDots', v)}
-                    />
-                    <Label htmlFor="hide-dots" className="cursor-pointer text-sm font-normal">隐藏 Logo 背后的码点</Label>
-                  </div>
-                </div>
-              )}
-            </div>
+            <Button
+              className="w-full bg-emerald-600 hover:bg-emerald-700"
+              onClick={() => {
+                setHandoff({ payload: payload || '码力二维码', style })
+                navigate('/beautify')
+              }}
+            >
+              <Palette className="mr-1.5 h-4 w-4" />
+              进入美化编辑器(码型 / 颜色 / 渐变 / Logo / 文字 / 我的样式)
+            </Button>
           </CardContent>
         </Card>
 
@@ -1327,11 +1026,29 @@ export default function Generator() {
           </CardHeader>
           <CardContent className="space-y-4">
             <div className="overflow-hidden rounded-xl border bg-white p-4 shadow-inner">
-              <div
-                ref={previewRef}
-                className="mx-auto w-full max-w-[280px] [&>canvas]:h-auto [&>canvas]:w-full [&>svg]:h-auto [&>svg]:w-full"
-              />
-              {style.labelText.trim() && (
+              {style.labelText.trim() && style.labelPosition === 'top' && (
+                <p
+                  className="mb-1 text-center font-semibold"
+                  style={{ color: style.fgGradient.enabled ? style.fgGradient.from : style.fgColor, fontSize: 13 }}
+                >
+                  {style.labelText.trim()}
+                </p>
+              )}
+              <div className="relative">
+                <div
+                  ref={previewRef}
+                  className="mx-auto w-full max-w-[280px] [&>canvas]:h-auto [&>canvas]:w-full [&>svg]:h-auto [&>svg]:w-full"
+                />
+                {style.labelText.trim() && style.labelPosition === 'middle' && (
+                  <p
+                    className="pointer-events-none absolute left-1/2 top-1/2 -translate-x-1/2 -translate-y-1/2 truncate rounded bg-white/95 px-2 py-0.5 text-center font-semibold"
+                    style={{ color: style.fgGradient.enabled ? style.fgGradient.from : style.fgColor, fontSize: 13, maxWidth: '82%' }}
+                  >
+                    {style.labelText.trim()}
+                  </p>
+                )}
+              </div>
+              {style.labelText.trim() && style.labelPosition !== 'top' && style.labelPosition !== 'middle' && (
                 <p
                   className="mt-1 text-center font-semibold"
                   style={{ color: style.fgGradient.enabled ? style.fgGradient.from : style.fgColor, fontSize: 13 }}

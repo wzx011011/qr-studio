@@ -6,6 +6,7 @@ import Dashboard from './pages/Dashboard'
 import Share from './pages/Share'
 import Batch from './pages/Batch'
 import Settings from './pages/Settings'
+import Beautify from './pages/Beautify'
 import ProtectedRoute from './components/ProtectedRoute'
 
 export default function App() {
@@ -31,6 +32,7 @@ export default function App() {
           </ProtectedRoute>
         }
       />
+      <Route path="/beautify" element={<Beautify />} />
       <Route path="/share/:code" element={<Share />} />
     </Routes>
   )
