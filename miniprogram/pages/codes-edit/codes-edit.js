@@ -42,9 +42,10 @@ Page({
             {
               fgColor: '#1a1a2e', bgColor: '#ffffff', margin: 2, ecLevel: 'M',
               dotType: 'square', cornerSquareType: 'square', cornerDotType: 'square',
-              logo: '', logoSize: 0.35, logoMargin: 8,
+              logo: '', logoIcon: '', logoSize: 0.35, logoMargin: 8,
+              logoShape: 'rounded', logoShadow: false,
               fgGradient: { enabled: false, type: 'linear', from: '#0ea5e9', to: '#10b981' },
-              cornerColor: '', bgImage: '', labelText: '',
+              cornerColor: '', bgImage: '', labelText: '', labelPosition: 'bottom', densityAdd: 0,
             },
             code.style || {},
           ),
@@ -73,22 +74,10 @@ Page({
     this.render()
   },
 
-  // ---------- 样式编辑器(style-editor 组件事件) ----------
-  onStyleChange(e) {
-    this.setData({ style: Object.assign({}, this.data.style, e.detail) })
-    this.render()
-  },
-
-  onStylePreset(e) {
-    const merge = Object.assign({}, this.data.style, e.detail)
-    delete merge.logo
-    this.setData({ style: merge })
-    this.render()
-  },
-
+  // ---------- 样式编辑器事件(独立美化编辑器页返回后应用) ----------
   onStyleLogo(e) {
     this.logoLocal = e.detail.local
-    this.setData({ 'style.logo': e.detail.url })
+    this.setData({ 'style.logo': e.detail.url, 'style.logoIcon': e.detail.logoIcon || '' })
     this.render()
   },
 
@@ -96,6 +85,30 @@ Page({
     this.bgLocal = e.detail.local
     this.setData({ 'style.bgImage': e.detail.url })
     this.render()
+  },
+
+  // 独立美化编辑器:进入 + 返回应用
+  openBeautify() {
+    const payload = this.currentPayload()
+    if (!payload) {
+      wx.showToast({ title: '暂无可美化的码', icon: 'none' })
+      return
+    }
+    const app = getApp()
+    app.pendingBeautify = { payload, style: this.data.style, from: 'codes-edit' }
+    wx.navigateTo({ url: '/pages/beautify/beautify' })
+  },
+
+  onShow() {
+    const app = getApp()
+    if (app && app.beautifyResult) {
+      const r = app.beautifyResult
+      app.beautifyResult = null
+      if (r.logoLocal) this.logoLocal = r.logoLocal
+      if (r.bgLocal) this.bgLocal = r.bgLocal
+      this.setData({ style: r.style })
+      this.render()
+    }
   },
 
   onBlocksChange(e) {
@@ -130,12 +143,17 @@ Page({
           cornerSquareType: s.cornerSquareType,
           cornerDotType: s.cornerDotType,
           logo: this.logoLocal || s.logo || '',
+          logoIcon: s.logoIcon || '',
           logoSize: s.logoSize,
           logoMargin: s.logoMargin,
+          logoShape: s.logoShape,
+          logoShadow: s.logoShadow,
           fgGradient: s.fgGradient,
           cornerColor: s.cornerColor || '',
           bgImage: this.bgLocal || s.bgImage || '',
           labelText: s.labelText || '',
+          labelPosition: s.labelPosition || 'bottom',
+          densityAdd: s.densityAdd || 0,
         })
         this.setData({ hasCode: true })
       })

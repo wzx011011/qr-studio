@@ -1,0 +1,56 @@
+.page {
+  padding: 24rpx 24rpx 160rpx;
+}
+
+.preview-wrap {
+  display: flex;
+  justify-content: center;
+  padding: 32rpx 0 8rpx;
+}
+
+.preview-canvas {
+  width: 480rpx;
+  height: 480rpx;
+  border-radius: 16rpx;
+  box-shadow: 0 4rpx 24rpx rgba(0, 0, 0, 0.08);
+}
+
+.preview-canvas.tall {
+  height: 548rpx;
+}
+
+.preset-card {
+  margin-top: 8rpx;
+}
+
+.preset-list {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 16rpx;
+  margin-top: 16rpx;
+}
+
+.preset-item {
+  display: flex;
+  align-items: center;
+  gap: 8rpx;
+  background: #f5f6f8;
+  border-radius: 999rpx;
+  padding: 10rpx 20rpx;
+}
+
+.preset-name {
+  font-size: 26rpx;
+  color: #1f2937;
+}
+
+.preset-del {
+  font-size: 24rpx;
+  color: #9ca3af;
+  padding: 4rpx 8rpx;
+}
+
+.preset-empty {
+  font-size: 24rpx;
+  margin-top: 12rpx;
+}

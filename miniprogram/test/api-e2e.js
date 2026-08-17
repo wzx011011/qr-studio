@@ -312,6 +312,21 @@ async function main() {
   const summaryOther = await req('GET', '/api/work/summary', { token: other.data.token })
   ok('他人 summary 码数=0(隔离)', summaryOther.data.codeCount === 0, summaryOther.data)
 
+  // ===== 样式存账号(我的样式) =====
+  console.log('\n【样式存账号】')
+  const st = { fgColor: '#059669', dotType: 'dots', cornerSquareType: 'dot', labelText: '巡检', labelPosition: 'middle', densityAdd: 5, logoIcon: '📶', logoShape: 'circle' }
+  const spAdd = await req('POST', '/api/style-presets', { token, body: { name: 'E2E样式', style: st } })
+  ok('保存样式', spAdd.status === 200 && spAdd.data.preset.name === 'E2E样式', spAdd)
+  const spList = await req('GET', '/api/style-presets', { token })
+  ok('样式列表往返无损(dotType/logoIcon/densityAdd)', spList.data.presets.length === 1 && spList.data.presets[0].style.dotType === 'dots' && spList.data.presets[0].style.logoIcon === '📶' && spList.data.presets[0].style.densityAdd === 5, spList.data)
+  const spOther = await req('GET', '/api/style-presets', { token: other.data.token })
+  ok('他人样式列表为空(隔离)', spOther.data.presets.length === 0, spOther.data)
+  const spBad = await req('POST', '/api/style-presets', { token, body: { name: '', style: st } })
+  ok('空名称 400', spBad.status === 400, spBad.status)
+  const spDel = await req('DELETE', '/api/style-presets/' + spAdd.data.preset.id, { token })
+  const spList2 = await req('GET', '/api/style-presets', { token })
+  ok('删除样式后为空', spDel.status === 200 && spList2.data.presets.length === 0, spList2.data)
+
   // ===== 删除 =====
   console.log('\n【删除】')
   const del = await req('DELETE', '/api/codes/' + created.text.id, { token })

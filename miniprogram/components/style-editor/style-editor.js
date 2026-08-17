@@ -37,6 +37,32 @@ Component({
       { v: 'radial', l: '径向' },
     ],
     gradColors: ['#0ea5e9', '#10b981', '#2563eb', '#7c3aed', '#db2777', '#ea580c', '#f59f00', '#059669', '#1a1a2e', '#f8fafc'],
+    margins: [
+      { v: 2, l: '小' },
+      { v: 4, l: '中' },
+      { v: 6, l: '大' },
+      { v: 8, l: '特大' },
+    ],
+    densities: [
+      { v: 0, l: '自动' },
+      { v: 2, l: '较密' },
+      { v: 5, l: '密集' },
+      { v: 8, l: '超密' },
+    ],
+    labelPositions: [
+      { v: 'bottom', l: '码下' },
+      { v: 'top', l: '码上' },
+      { v: 'middle', l: '码中' },
+    ],
+    logoShapes: [
+      { v: 'square', l: '方形' },
+      { v: 'rounded', l: '圆角' },
+      { v: 'circle', l: '圆形' },
+    ],
+    iconLib: [
+      { cat: '通用', icons: ['📶', '☎️', '💬', '🏠', '👤', '🛒', '📧', '🔗', '⭐', '❤️', '📍', '🕐'] },
+      { cat: '行业', icons: ['🍜', '🏗️', '🎓', '💊', '🔧', '🚚', '💰', '🐾', '🌾', '⚙️', '🏢', '🏥'] },
+    ],
     uploading: false,
   },
 
@@ -104,6 +130,36 @@ Component({
       this.emitPatch({ labelText: e.detail.value })
     },
 
+    setLabelPosition(e) {
+      this.emitPatch({ labelPosition: e.currentTarget.dataset.v })
+    },
+
+    // ---------- 码边距 / 点密度 ----------
+    setMargin(e) {
+      this.emitPatch({ margin: Number(e.currentTarget.dataset.v) })
+    },
+
+    setDensity(e) {
+      this.emitPatch({ densityAdd: Number(e.currentTarget.dataset.v) })
+    },
+
+    // ---------- Logo 形状 / 投影 / 图标库 ----------
+    setLogoShape(e) {
+      this.emitPatch({ logoShape: e.currentTarget.dataset.v })
+    },
+
+    toggleLogoShadow(e) {
+      this.emitPatch({ logoShadow: e.detail.value })
+    },
+
+    pickIcon(e) {
+      this.emitPatch({ logoIcon: e.currentTarget.dataset.icon, logo: '' })
+    },
+
+    clearIcon() {
+      this.emitPatch({ logoIcon: '' })
+    },
+
     onPreset(e) {
       const p = STYLE_PRESETS.find((x) => x.id === e.currentTarget.dataset.id)
       if (p) this.triggerEvent('preset', p.style)
@@ -151,7 +207,7 @@ Component({
             .then((r) => {
               this.setData({ uploading: false })
               // local 供本机 canvas 立即绘制;url(绝对地址)存进 style.logo,H5 落地页/网页版可直接渲染
-              this.triggerEvent('logo', { local: f.tempFilePath, url: BASE_URL + r.fileUrl })
+              this.triggerEvent('logo', { local: f.tempFilePath, url: BASE_URL + r.fileUrl, logoIcon: '' })
             })
             .catch(() => {
               this.setData({ uploading: false })
@@ -162,7 +218,7 @@ Component({
     },
 
     removeLogo() {
-      this.emitPatch({ logo: '' })
+      this.emitPatch({ logo: '', logoIcon: '' })
     },
   },
 })

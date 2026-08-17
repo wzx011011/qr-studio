@@ -109,18 +109,39 @@ function drawCover(ctx, img, x, y, w, h) {
   ctx.drawImage(img, x + (w - iw) / 2, y + (h - ih) / 2, iw, ih)
 }
 
+/** 生成二维码矩阵;densityAdd>0 时在自动版本基础上调密(码点更多更小),放不下自动回退 */
+function makeQr(text, ecLevel, densityAdd) {
+  const auto = qrcode(0, ecLevel)
+  auto.addData(text)
+  auto.make()
+  const add = Number(densityAdd) || 0
+  if (!add) return auto
+  const v = Math.min(40, Math.round((auto.getModuleCount() - 17) / 4) + add)
+  if (v <= 0) return auto
+  try {
+    const q = qrcode(v, ecLevel)
+    q.addData(text)
+    q.make()
+    return q
+  } catch (e) {
+    return auto
+  }
+}
+
 /**
  * 在 canvas 2d 节点上绘制(美化)二维码。
  * @param {Object} canvas SelectorQuery 获取的 canvas node
  * @param {Object} opts
  *   { text, size, margin, fgColor, bgColor, ecLevel,
  *     dotType, cornerSquareType, cornerDotType,
- *     logo, logoSize(0-1 占整图比例), logoMargin,
+ *     logo(图片地址), logoIcon(emoji 图标,优先于图片), logoSize, logoMargin,
+ *     logoShape('square'|'rounded'|'circle'), logoShadow,
  *     fgGradient: {enabled,type:'linear'|'radial',from,to},
- *     cornerColor(定位角独立色,null 跟随前景),
+ *     cornerColor(定位角独立色,空 跟随前景),
  *     bgImage(整码背景图 URL),
- *     labelText(码下文字标签,画布加高一行) }
- * @returns {Promise<{height:number}>} 图片全部绘制完成后 resolve,height 为画布逻辑高(size+标签行)
+ *     labelText, labelPosition('top'|'middle'|'bottom'),
+ *     densityAdd(0/2/5/8 点密度增量) }
+ * @returns {Promise<{height:number}>} 全部绘制完成后 resolve,height 为画布逻辑高
  */
 async function drawQR(canvas, opts) {
   opts = opts || {}
@@ -129,17 +150,19 @@ async function drawQR(canvas, opts) {
   const margin = opts.margin == null ? 2 : opts.margin
   const ecLevel = opts.ecLevel || 'M'
   const labelText = String(opts.labelText || '').trim()
-  const labelH = labelText ? Math.round(size * 0.14) : 0
+  const labelPos = opts.labelPosition || 'bottom'
+  // 码上/码下:码外加一行文字带;码中:文字白条压在码中央(建议容错 H)
+  const labelH = labelText && labelPos !== 'middle' ? Math.round(size * 0.14) : 0
+  const qrY = labelPos === 'top' ? labelH : 0
+  const middleBand = labelText && labelPos === 'middle' ? Math.round(size * 0.16) : 0
   const height = size + labelH
 
   const [bgImg, logoImg] = await Promise.all([
     loadImage(canvas, opts.bgImage),
-    loadImage(canvas, opts.logo),
+    loadImage(canvas, opts.logoIcon ? '' : opts.logo),
   ])
 
-  const qr = qrcode(0, ecLevel)
-  qr.addData(text)
-  qr.make()
+  const qr = makeQr(text, ecLevel, opts.densityAdd)
   const count = qr.getModuleCount()
 
   const ctx = canvas.getContext('2d')
@@ -152,7 +175,7 @@ async function drawQR(canvas, opts) {
   // 背景层:纯色打底,背景图 cover 覆盖
   ctx.fillStyle = opts.bgColor || '#ffffff'
   ctx.fillRect(0, 0, size, height)
-  if (bgImg) drawCover(ctx, bgImg, 0, 0, size, size)
+  if (bgImg) drawCover(ctx, bgImg, 0, qrY, size, size)
 
   // 前景填充:纯色或双色渐变(码点与定位角共用,定位角可被 cornerColor 覆盖)
   const grad = opts.fgGradient
@@ -160,8 +183,8 @@ async function drawQR(canvas, opts) {
   if (grad && grad.enabled) {
     const g =
       grad.type === 'radial'
-        ? ctx.createRadialGradient(size / 2, size / 2, 0, size / 2, size / 2, size / 2)
-        : ctx.createLinearGradient(0, 0, size, size)
+        ? ctx.createRadialGradient(size / 2, qrY + size / 2, 0, size / 2, qrY + size / 2, size / 2)
+        : ctx.createLinearGradient(0, qrY, size, qrY + size)
     g.addColorStop(0, grad.from || fgFill)
     g.addColorStop(1, grad.to || fgFill)
     fgFill = g
@@ -180,36 +203,77 @@ async function drawQR(canvas, opts) {
   for (let r = 0; r < count; r++) {
     for (let c = 0; c < count; c++) {
       if (!qr.isDark(r, c) || inFinder(r, c)) continue
-      drawModule(ctx, opts.dotType || 'square', (c + margin) * cell, (r + margin) * cell, cell)
+      drawModule(ctx, opts.dotType || 'square', (c + margin) * cell, qrY + (r + margin) * cell, cell)
     }
   }
 
   const off = margin * cell
-  drawFinder(ctx, styles, off, off, cell)
-  drawFinder(ctx, styles, off + (count - 7) * cell, off, cell)
-  drawFinder(ctx, styles, off, off + (count - 7) * cell, cell)
+  drawFinder(ctx, styles, off, qrY + off, cell)
+  drawFinder(ctx, styles, off + (count - 7) * cell, qrY + off, cell)
+  drawFinder(ctx, styles, off, qrY + off + (count - 7) * cell, cell)
 
-  // 码下文字标签(印刷在码图内,导出即所见)
+  // 文字标签:码上/码下为独立行,码中为白条压码(靠容错还原)
   if (labelText) {
-    ctx.fillStyle = opts.bgColor || '#ffffff'
-    ctx.fillRect(0, size, size, labelH)
-    ctx.fillStyle = opts.fgColor || '#1a1a2e'
-    ctx.font = 'bold ' + Math.floor(labelH * 0.42) + 'px sans-serif'
-    ctx.textAlign = 'center'
-    ctx.textBaseline = 'middle'
-    ctx.fillText(labelText, size / 2, size + labelH / 2, size * 0.94)
+    if (labelPos === 'middle') {
+      const bw = size * 0.86
+      const bh = middleBand
+      ctx.fillStyle = opts.bgColor || '#ffffff'
+      roundRectPath(ctx, (size - bw) / 2, qrY + size / 2 - bh / 2, bw, bh, bh * 0.18)
+      ctx.fill()
+      ctx.fillStyle = opts.fgColor || '#1a1a2e'
+      ctx.font = 'bold ' + Math.floor(bh * 0.5) + 'px sans-serif'
+      ctx.textAlign = 'center'
+      ctx.textBaseline = 'middle'
+      ctx.fillText(labelText, size / 2, qrY + size / 2 + bh * 0.03, bw * 0.94)
+    } else {
+      const y0 = labelPos === 'top' ? 0 : size
+      ctx.fillStyle = opts.bgColor || '#ffffff'
+      ctx.fillRect(0, y0, size, labelH)
+      ctx.fillStyle = opts.fgColor || '#1a1a2e'
+      ctx.font = 'bold ' + Math.floor(labelH * 0.42) + 'px sans-serif'
+      ctx.textAlign = 'center'
+      ctx.textBaseline = 'middle'
+      ctx.fillText(labelText, size / 2, y0 + labelH / 2, size * 0.94)
+    }
   }
 
-  // Logo:白底圆角衬底 + 居中图
-  if (logoImg) {
+  // Logo:衬底(方/圆角/圆,可投影) + 上传图片或 emoji 图标
+  const logoSrc = opts.logoIcon || (logoImg ? 'img' : '')
+  if (logoSrc) {
     const boxSide = size * (opts.logoSize || 0.35)
     const pad = Math.max(2, (opts.logoMargin == null ? 8 : opts.logoMargin) * (size / 220))
-    const x0 = (size - boxSide) / 2 - pad
-    const y0 = x0
+    const total = boxSide + pad * 2
+    const x0 = (size - total) / 2
+    const y0 = qrY + (size - total) / 2
+    const shape = opts.logoShape || 'rounded'
+    if (opts.logoShadow) {
+      ctx.shadowColor = 'rgba(0,0,0,0.35)'
+      ctx.shadowBlur = pad
+      ctx.shadowOffsetY = Math.max(1, pad * 0.3)
+    }
     ctx.fillStyle = '#ffffff'
-    roundRectPath(ctx, x0, y0, boxSide + pad * 2, boxSide + pad * 2, pad * 0.9)
-    ctx.fill()
-    ctx.drawImage(logoImg, (size - boxSide) / 2, (size - boxSide) / 2, boxSide, boxSide)
+    if (shape === 'circle') {
+      circlePath(ctx, x0 + total / 2, y0 + total / 2, total / 2)
+      ctx.fill()
+    } else if (shape === 'square') {
+      ctx.fillRect(x0, y0, total, total)
+    } else {
+      roundRectPath(ctx, x0, y0, total, total, total * 0.18)
+      ctx.fill()
+    }
+    ctx.shadowColor = 'transparent'
+    ctx.shadowBlur = 0
+    ctx.shadowOffsetY = 0
+    const cx = size / 2
+    const cy = qrY + size / 2
+    if (opts.logoIcon) {
+      ctx.font = Math.floor(boxSide * 0.78) + 'px sans-serif'
+      ctx.textAlign = 'center'
+      ctx.textBaseline = 'middle'
+      ctx.fillText(opts.logoIcon, cx, cy + boxSide * 0.05)
+    } else {
+      ctx.drawImage(logoImg, cx - boxSide / 2, cy - boxSide / 2, boxSide, boxSide)
+    }
   }
 
   return { height }

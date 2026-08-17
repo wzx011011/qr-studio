@@ -288,24 +288,18 @@
 
   <!-- ===== 生成结果(canvas 常驻,占位层覆盖) ===== -->
   <view class="qr-hero" hidden="{{tab==='tpl'||tab==='decode'}}">
-    <canvas type="2d" id="qrCanvas" class="qr-hero-canvas" style="{{style.labelText ? 'height:530rpx' : ''}}"></canvas>
+    <canvas type="2d" id="qrCanvas" class="qr-hero-canvas" style="{{style.labelText && style.labelPosition!=='middle' ? 'height:530rpx' : ''}}"></canvas>
     <view wx:if="{{!hasCode}}" class="qr-placeholder">
       <view class="qr-placeholder-icon">⬜</view>
       <view class="qr-placeholder-text">填写内容后点击「生成二维码」</view>
     </view>
     <view wx:else class="qr-hero-actions">
       <button class="btn-sub" hover-class="btn-hover" bindtap="saveImage">保存到相册</button>
+      <button class="btn-sub" hover-class="btn-hover" bindtap="openBeautify">美化</button>
       <button class="btn-main" hover-class="btn-hover" bindtap="saveToCloud">存为活码</button>
     </view>
     <view wx:if="{{savedUrl}}" class="res-link" bindtap="copyLink">活码链接:{{savedUrl}}(点击复制)</view>
   </view>
 
-  <!-- 样式编辑器(默认折叠,所有可生码类型通用) -->
-  <view wx:if="{{tab!=='tpl'&&tab!=='decode'}}" class="card">
-    <view class="row-between fold-head" bindtap="toggleStyle">
-      <view class="cell-title">样式设置</view>
-      <view class="muted">{{styleFold?'收起':'模板 / 颜色 / 码型 / Logo ▾'}}</view>
-    </view>
-    <style-editor wx:if="{{styleFold}}" id="styleEditor" qr-style="{{style}}" bindchange="onStyleChange" bindpreset="onStylePreset" bindlogo="onStyleLogo" bindbgimage="onStyleBgImage" />
-  </view>
+  <!-- 样式美化:独立编辑器页(草料式),生成后点「美化」进入 -->
 </view>

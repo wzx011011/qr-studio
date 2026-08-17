@@ -7,6 +7,7 @@
     "pages/scan/scan",
     "pages/codes/codes",
     "pages/codes-edit/codes-edit",
+    "pages/beautify/beautify",
     "pages/codes-stats/codes-stats",
     "pages/history/history",
     "pages/records/records",

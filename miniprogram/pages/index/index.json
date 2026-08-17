@@ -1,7 +1,6 @@
 {
   "usingComponents": {
-    "block-editor": "/components/block-editor/block-editor",
-    "style-editor": "/components/style-editor/style-editor"
+    "block-editor": "/components/block-editor/block-editor"
   },
   "navigationBarTitleText": "生码"
 }

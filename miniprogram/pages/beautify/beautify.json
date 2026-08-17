@@ -1,0 +1,6 @@
+{
+  "usingComponents": {
+    "style-editor": "/components/style-editor/style-editor"
+  },
+  "navigationBarTitleText": "二维码美化"
+}

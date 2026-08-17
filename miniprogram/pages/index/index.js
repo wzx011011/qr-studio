@@ -113,12 +113,17 @@ Page({
       cornerSquareType: 'square',
       cornerDotType: 'square',
       logo: '',
+      logoIcon: '',
       logoSize: 0.35,
       logoMargin: 8,
+      logoShape: 'rounded',
+      logoShadow: false,
       fgGradient: { enabled: false, type: 'linear', from: '#0ea5e9', to: '#10b981' },
       cornerColor: '',
       bgImage: '',
       labelText: '',
+      labelPosition: 'bottom',
+      densityAdd: 0,
     },
     hasCode: false,
     savedShareCode: '',
@@ -135,8 +140,6 @@ Page({
     formTitle: '',
     formFields: [],
     fieldTypes: FIELD_TYPES,
-    // 样式折叠
-    styleFold: false,
     wifiEnc: ['WPA', 'WEP', 'nopass'],
     // 模板库
     tplSource: 'official',
@@ -157,8 +160,18 @@ Page({
     if (typeof this.getTabBar === 'function' && this.getTabBar()) {
       this.getTabBar().setData({ selected: 1 })
     }
-    // 首页/其他页丢来的模板套用请求
     const app = getApp()
+    // 美化编辑器返回:应用样式并重绘
+    if (app && app.beautifyResult) {
+      const r = app.beautifyResult
+      app.beautifyResult = null
+      if (r.logoLocal) this.logoLocal = r.logoLocal
+      if (r.bgLocal) this.bgLocal = r.bgLocal
+      this.setData({ style: r.style })
+      this.render(r.payload)
+      return
+    }
+    // 首页/其他页丢来的模板套用请求
     if (app && app.pendingRequest) {
       const req = app.pendingRequest
       app.pendingRequest = null
@@ -280,39 +293,15 @@ Page({
     this.computeAndRender()
   },
 
-  // ---------- 样式编辑器(style-editor 组件事件) ----------
-  onStyleChange(e) {
-    this.setData({ style: Object.assign({}, this.data.style, e.detail) })
-    this.reRenderStyle()
-  },
-
-  onStylePreset(e) {
-    // 模板合并颜色+码型,不影响 Logo/容错(与网页版行为一致)
-    const merge = Object.assign({}, this.data.style, e.detail)
-    delete merge.logo
-    merge.ecLevel = this.data.style.ecLevel
-    this.setData({ style: merge })
-    this.reRenderStyle()
-  },
-
-  onStyleLogo(e) {
-    this.logoLocal = e.detail.local
-    this.setData({ 'style.logo': e.detail.url })
-    this.reRenderStyle()
-  },
-
-  onStyleBgImage(e) {
-    this.bgLocal = e.detail.local
-    this.setData({ 'style.bgImage': e.detail.url })
-    this.reRenderStyle()
-  },
-
-  reRenderStyle() {
-    if (this.lastPayload) this.render(this.lastPayload)
-  },
-
-  toggleStyle() {
-    this.setData({ styleFold: !this.data.styleFold })
+  // ---------- 美化编辑器 ----------
+  openBeautify() {
+    if (!this.lastPayload) {
+      wx.showToast({ title: '请先生成二维码', icon: 'none' })
+      return
+    }
+    const app = getApp()
+    app.pendingBeautify = { payload: this.lastPayload, style: this.data.style, from: 'index' }
+    wx.navigateTo({ url: '/pages/beautify/beautify' })
   },
 
   // 粘贴文本(草料式快捷键)
@@ -398,12 +387,17 @@ Page({
           cornerSquareType: s.cornerSquareType,
           cornerDotType: s.cornerDotType,
           logo: this.logoLocal || s.logo || '',
+          logoIcon: s.logoIcon || '',
           logoSize: s.logoSize,
           logoMargin: s.logoMargin,
+          logoShape: s.logoShape,
+          logoShadow: s.logoShadow,
           fgGradient: s.fgGradient,
           cornerColor: s.cornerColor || '',
           bgImage: this.bgLocal || s.bgImage || '',
           labelText: s.labelText || '',
+          labelPosition: s.labelPosition || 'bottom',
+          densityAdd: s.densityAdd || 0,
         })
         this.setData({ hasCode: true })
       })
@@ -855,14 +849,19 @@ Page({
         dotType: 'square',
         cornerSquareType: 'square',
         cornerDotType: 'square',
-        // Logo 与高级美化(渐变/定位角色/背景图/标签)不被模板覆盖,与网页版模板行为一致
+        // Logo 与高级美化(渐变/定位角色/背景图/标签/密度)不被模板覆盖,与网页版模板行为一致
         logo: this.data.style.logo,
+        logoIcon: this.data.style.logoIcon,
         logoSize: this.data.style.logoSize,
         logoMargin: this.data.style.logoMargin,
+        logoShape: this.data.style.logoShape,
+        logoShadow: this.data.style.logoShadow,
         fgGradient: this.data.style.fgGradient,
         cornerColor: this.data.style.cornerColor,
         bgImage: this.data.style.bgImage,
         labelText: this.data.style.labelText,
+        labelPosition: this.data.style.labelPosition,
+        densityAdd: this.data.style.densityAdd,
       },
       tpl.style || {},
     )

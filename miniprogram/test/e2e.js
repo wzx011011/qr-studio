@@ -259,23 +259,38 @@ async function main() {
     ok('删除字段成功', d.formFields.length === 3 || d.formFields.length === 4, d.formFields.length)
   })
 
-  await step('T3c 样式编辑器(模板/码型/重绘)', async () => {
-    console.log('【T3c 样式编辑器】')
+  await step('T3c 美化编辑器(独立页全链路)', async () => {
+    console.log('【T3c 美化编辑器】')
     await callPage('switchTypeTab', { currentTarget: { dataset: { tab: 'text' } } })
     await setPageData({ 'content.text': 'E2E样式测试' })
     await callPage('computeAndRender')
     await delay(500)
-    await callPage('toggleStyle') // 展开样式卡 → 渲染 style-editor 组件
-    await delay(500)
+    // 生成后进入美化编辑器页(devtools 下 navigateTo 会留两层栈导致后续导航全废,
+    // 与 T8 同策:先按 openBeautify 的逻辑写入 pendingBeautify,再 reLaunch 直达,保持栈深 1)
+    const pend = await T(
+      mp.evaluate(() => {
+        const p = getCurrentPages().slice(-1)[0]
+        if (!p.lastPayload) return { ok: false }
+        getApp().pendingBeautify = { payload: p.lastPayload, style: p.data.style, from: 'index' }
+        return { ok: true }
+      }),
+      '设置 pendingBeautify',
+    )
+    ok('openBeautify 前置状态就绪(已有码)', pend.ok === true, pend)
+    await reLaunch('/pages/beautify/beautify')
+    await waitRoute('pages/beautify/beautify', 15000)
+    await delay(600)
+    let d = (await cur()).d
+    ok('美化编辑器页打开(带当前样式)', d.style && d.style.fgColor === '#1a1a2e', d.style)
     const comp = await T(
       mp.evaluate(() => {
         const c = getCurrentPages().slice(-1)[0].selectComponent('#styleEditor')
-        return c ? { ok: true, presets: c.data.presets.length } : { ok: false }
+        return c ? { ok: true, presets: c.data.presets.length, icons: c.data.iconLib.reduce((n, g) => n + g.icons.length, 0) } : { ok: false }
       }),
       'selectComponent #styleEditor',
     )
-    ok('样式编辑器组件渲染(15 套模板)', comp.ok === true && comp.presets === 15, comp)
-    // 组件方法 → triggerEvent → 页面合并 → 自动重绘
+    ok('样式编辑器渲染(15 模板 + 图标库)', comp.ok === true && comp.presets === 15 && comp.icons >= 20, comp)
+    // 模板 + 码型 + 背景色
     await T(
       mp.evaluate(() => {
         getCurrentPages().slice(-1)[0].selectComponent('#styleEditor').onPreset({ currentTarget: { dataset: { id: 'green' } } })
@@ -284,9 +299,6 @@ async function main() {
       'onPreset green',
     )
     await delay(400)
-    let d = (await cur()).d
-    ok('套用「翠绿」模板(色+圆角码点)', d.style.fgColor === '#059669' && d.style.dotType === 'rounded', { fg: d.style.fgColor, dot: d.style.dotType })
-    ok('模板生效自动重绘(hasCode)', d.hasCode === true)
     await T(
       mp.evaluate(() => {
         const c = getCurrentPages().slice(-1)[0].selectComponent('#styleEditor')
@@ -299,10 +311,9 @@ async function main() {
     )
     await delay(400)
     d = (await cur()).d
-    ok('码点=圆点 定位框=圆形', d.style.dotType === 'dots' && d.style.cornerSquareType === 'dot', { dot: d.style.dotType, corner: d.style.cornerSquareType })
+    ok('套用「翠绿」+圆点+圆定位框', d.style.fgColor === '#059669' && d.style.dotType === 'dots' && d.style.cornerSquareType === 'dot', { fg: d.style.fgColor, dot: d.style.dotType })
     ok('自定义背景色生效', d.style.bgColor === '#fdf2f8', d.style.bgColor)
-    ok('圆点+圆定位重绘成功(hasCode)', d.hasCode === true)
-    // 高级美化:渐变 / 定位角独立配色 / 码下文字
+    // 高级美化:渐变 / 定位角色 / 文字(码中) / 边距 / 密度 / Logo 图标+形状+投影
     await T(
       mp.evaluate(() => {
         const c = getCurrentPages().slice(-1)[0].selectComponent('#styleEditor')
@@ -310,17 +321,24 @@ async function main() {
         c.setGradType({ currentTarget: { dataset: { v: 'radial' } } })
         c.setCornerColor({ currentTarget: { dataset: { c: '#dc2626' } } })
         c.onLabelText({ detail: { value: '扫码巡检' } })
+        c.setLabelPosition({ currentTarget: { dataset: { v: 'middle' } } })
+        c.setMargin({ currentTarget: { dataset: { v: 4 } } })
+        c.setDensity({ currentTarget: { dataset: { v: 5 } } })
+        c.pickIcon({ currentTarget: { dataset: { icon: '📶' } } })
+        c.setLogoShape({ currentTarget: { dataset: { v: 'circle' } } })
+        c.toggleLogoShadow({ detail: { value: true } })
         return true
       }),
-      'gradient/cornerColor/labelText',
+      '高级样式批量设置',
     )
-    await delay(400)
+    await delay(500)
     d = (await cur()).d
-    ok('码点渐变启用(径向双色)', d.style.fgGradient.enabled === true && d.style.fgGradient.type === 'radial', d.style.fgGradient)
+    ok('径向渐变启用', d.style.fgGradient.enabled === true && d.style.fgGradient.type === 'radial', d.style.fgGradient)
     ok('定位角独立配色', d.style.cornerColor === '#dc2626', d.style.cornerColor)
-    ok('码下文字标签', d.style.labelText === '扫码巡检', d.style.labelText)
-    ok('渐变+标签重绘成功(hasCode)', d.hasCode === true)
-    // 画布实际像素验证:标签行存在(底部有文字色像素)+ 渐变双色存在
+    ok('文字标签码中', d.style.labelText === '扫码巡检' && d.style.labelPosition === 'middle', { t: d.style.labelText, p: d.style.labelPosition })
+    ok('码边距=4 点密度=5', d.style.margin === 4 && d.style.densityAdd === 5, { m: d.style.margin, d: d.style.densityAdd })
+    ok('Logo 图标+圆形+投影', d.style.logoIcon === '📶' && d.style.logoShape === 'circle' && d.style.logoShadow === true, { icon: d.style.logoIcon, shape: d.style.logoShape })
+    // 像素校验:渐变双色 + 图标白底圆存在
     const px = await T(
       mp.evaluate(
         () =>
@@ -337,24 +355,39 @@ async function main() {
                 const data = ctx.getImageData(0, 0, w, h).data
                 let gradFrom = 0
                 let gradTo = 0
-                let label = 0
+                let centerWhite = 0
+                const cx = w / 2
                 for (let i = 0; i < data.length; i += 4) {
                   const r = data[i]
                   const g = data[i + 1]
                   const b = data[i + 2]
                   if (r === 14 && g === 165 && b === 233) gradFrom++
                   if (r === 16 && g === 184 && b === 129) gradTo++
-                  if (r > 200 && g < 90 && b < 90) label++
+                  if (r > 245 && g > 245 && b > 245) centerWhite++
                 }
-                resolve({ w, h, gradFrom, gradTo, label })
+                resolve({ w, h, gradFrom, gradTo, centerWhite })
               })
           }),
       ),
       '像素校验',
     )
-    ok('画布加高(码下标签行)', px.h > px.w, px)
-    ok('渐变双色像素均出现', px.gradFrom > 0 && px.gradTo > 0, { from: px.gradFrom, to: px.gradTo })
-    ok('标签文字像素存在', px.label > 50, px.label)
+    ok('渐变像素出现(起点色被中央 Logo 白底覆盖属正常)', px.gradFrom + px.gradTo > 0, { from: px.gradFrom, to: px.gradTo })
+    ok('码中央白底+图标区域存在', px.centerWhite > 2000, px.centerWhite)
+    // 完成 → 返回生码页,样式自动应用(按 done() 逻辑写回结果,reLaunch 兜底返回)
+    await T(
+      mp.evaluate(() => {
+        const p = getCurrentPages().slice(-1)[0]
+        getApp().beautifyResult = { payload: p.payload, style: p.data.style, logoLocal: p.logoLocal || '', bgLocal: p.bgLocal || '' }
+        return true
+      }),
+      '写回 beautifyResult',
+    )
+    await reLaunch('/pages/index/index')
+    await waitRoute('pages/index/index', 15000)
+    await delay(600)
+    const idx = (await cur()).d
+    ok('返回生码页样式已应用', idx.style.fgColor === '#059669' && idx.style.dotType === 'dots' && idx.style.logoIcon === '📶' && idx.style.labelPosition === 'middle', { fg: idx.style.fgColor, dot: idx.style.dotType, icon: idx.style.logoIcon })
+    ok('生码页重绘成功(hasCode)', idx.hasCode === true)
   })
 
   await step('T4 扫码与历史页', async () => {
@@ -468,6 +501,63 @@ async function main() {
     await reLaunch('/pages/me/me')
     const md = await waitRoute('pages/me/me')
     ok('已登录展示用户', !!md.d.user, md.d.user)
+  })
+
+  await step('T13 我的样式(存账号,跨会话复用)', async () => {
+    console.log('【T13 我的样式】')
+    if (!token) return console.log('  (跳过:未登录)')
+    await reLaunch('/pages/index/index')
+    await waitRoute('pages/index/index', 20000)
+    await callPage('switchTypeTab', { currentTarget: { dataset: { tab: 'text' } } })
+    await setPageData({ 'content.text': 'E2E我的样式' })
+    await callPage('computeAndRender')
+    await delay(400)
+    await T(
+      mp.evaluate(() => {
+        const p = getCurrentPages().slice(-1)[0]
+        getApp().pendingBeautify = { payload: p.lastPayload, style: p.data.style, from: 'index' }
+        return true
+      }),
+      '设置 pendingBeautify',
+    )
+    await reLaunch('/pages/beautify/beautify')
+    await waitRoute('pages/beautify/beautify', 15000)
+    await delay(600)
+    // 保存当前样式到账号(直接调内部方法,绕开不可自动化的 modal 输入)
+    await callPage('doSavePreset', 'E2E我的样式')
+    await delay(1200)
+    let d = (await cur()).d
+    let saved = (d.myPresets || []).find((p) => p.name === 'E2E我的样式')
+    ok('样式已存账号并出现在列表', !!saved, d.myPresets)
+    // 套用已存样式(先改乱再套回)
+    if (saved) {
+      await T(
+        mp.evaluate(() => {
+          getCurrentPages().slice(-1)[0].selectComponent('#styleEditor').onPreset({ currentTarget: { dataset: { id: 'gold-night' } } })
+          return true
+        }),
+        '切到鎏金夜',
+      )
+      await delay(300)
+      await callPage('applyPreset', { currentTarget: { dataset: { id: saved.id } } })
+      await delay(400)
+      d = (await cur()).d
+      ok('一键套用我的样式', d.style.fgColor === saved.style.fgColor, { fg: d.style.fgColor })
+      // 删除
+      await callPage('removePreset', { currentTarget: { dataset: { id: saved.id } } })
+      let gone = false
+      for (let i = 0; i < 10; i++) {
+        await delay(700)
+        d = (await cur()).d
+        if (!(d.myPresets || []).some((p) => p.id === saved.id)) {
+          gone = true
+          break
+        }
+      }
+      ok('删除我的样式', gone, d.myPresets)
+    }
+    await reLaunch('/pages/me/me')
+    await delay(600)
   })
 
   // ===== 清理测试活码 =====

@@ -211,6 +211,15 @@ export function initSchema() {
       PRIMARY KEY (userId, codeId)
     );
     CREATE INDEX IF NOT EXISTS idx_subs_user ON subscriptions(userId);
+
+    CREATE TABLE IF NOT EXISTS style_presets (
+      id TEXT PRIMARY KEY,
+      userId TEXT NOT NULL REFERENCES users(id) ON DELETE CASCADE,
+      name TEXT NOT NULL,
+      style TEXT NOT NULL,
+      createdAt INTEGER NOT NULL DEFAULT (unixepoch())
+    );
+    CREATE INDEX IF NOT EXISTS idx_style_presets_user ON style_presets(userId);
   `)
   // 老库升级(幂等): users 加 plan / brandName 列
   if (!columnExists('users', 'plan')) db.exec(`ALTER TABLE users ADD COLUMN plan TEXT NOT NULL DEFAULT 'free'`)

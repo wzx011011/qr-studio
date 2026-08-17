@@ -16,12 +16,28 @@ import { historyRoutes } from './routes/history'
 import { notificationRoutes } from './routes/notifications'
 import { subscriptionRoutes } from './routes/subscriptions'
 import { workbenchRoutes } from './routes/workbench'
+import { stylePresetRoutes } from './routes/style-presets'
 
 // 启动时建表(幂等)
 initSchema()
 
 // trustProxy: 经 nginx/frp 转发时 req.ip 取 X-Forwarded-For 里的真实客户端 IP
 const app = Fastify({ logger: true, trustProxy: true })
+
+// 容忍空 JSON 体:微信开发者工具等客户端对 DELETE/无参请求也会默认带
+// application/json 头,Fastify 默认对空体报 400(FST_ERR_CTP_EMPTY_JSON_BODY)
+app.addContentTypeParser('application/json', { parseAs: 'string' }, (_req, body, done) => {
+  if (body === '' || body === undefined || body === null) {
+    done(null, undefined)
+    return
+  }
+  try {
+    done(null, JSON.parse(body as string))
+  } catch (err) {
+    ;(err as Error & { statusCode?: number }).statusCode = 400
+    done(err as Error, undefined)
+  }
+})
 
 await app.register(cors, { origin: true, credentials: true })
 await app.register(jwt, { secret: env.JWT_SECRET })
@@ -38,6 +54,7 @@ await app.register(historyRoutes, { prefix: '/api/history' })
 await app.register(notificationRoutes, { prefix: '/api/notifications' })
 await app.register(subscriptionRoutes, { prefix: '/api/subscriptions' })
 await app.register(workbenchRoutes, { prefix: '/api/work' })
+await app.register(stylePresetRoutes, { prefix: '/api/style-presets' })
 
 // 文件静态服务:/uploads/* → UPLOAD_DIR
 await app.register(staticPlugin, {
