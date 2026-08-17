@@ -494,7 +494,10 @@ export default function Beautify() {
                   </div>
                 )}
                 <div className="relative">
-                  <div ref={previewRef} />
+                  <div
+                    ref={previewRef}
+                    className="mx-auto w-full max-w-[280px] [&>canvas]:h-auto [&>canvas]:w-full [&>svg]:h-auto [&>svg]:w-full"
+                  />
                   {middleLabel && (
                     <div className="pointer-events-none absolute left-1/2 top-1/2 -translate-x-1/2 -translate-y-1/2 truncate rounded bg-white/95 px-3 py-1 text-[13px] font-bold" style={{ color: style.fgColor, maxWidth: '82%' }}>
                       {style.labelText.trim()}
