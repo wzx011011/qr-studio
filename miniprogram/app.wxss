@@ -204,6 +204,7 @@ page {
 }
 
 /* ---------- 按钮 ---------- */
+/* 原生 button 用等值 line-height 居中在部分机型/基础库上文本会下偏,统一 flex 居中 */
 .btn-main {
   background: #07c160;
   color: #fff;
@@ -211,7 +212,9 @@ page {
   font-size: 32rpx;
   font-weight: 500;
   height: 92rpx;
-  line-height: 92rpx;
+  display: flex;
+  align-items: center;
+  justify-content: center;
   text-align: center;
 }
 .btn-main.btn-hover {
@@ -227,7 +230,9 @@ page {
   font-size: 32rpx;
   font-weight: 500;
   height: 92rpx;
-  line-height: 92rpx;
+  display: flex;
+  align-items: center;
+  justify-content: center;
   text-align: center;
 }
 .btn-wx.btn-hover {
@@ -240,7 +245,9 @@ page {
   border-radius: 20rpx;
   font-size: 32rpx;
   height: 92rpx;
-  line-height: 88rpx;
+  display: flex;
+  align-items: center;
+  justify-content: center;
   text-align: center;
   box-sizing: border-box;
 }
