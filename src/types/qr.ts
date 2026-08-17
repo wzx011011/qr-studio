@@ -39,6 +39,14 @@ export interface ContentState {
   emailBody: string
 }
 
+/** 前景渐变(参考草料美化) */
+export interface FgGradient {
+  enabled: boolean
+  type: 'linear' | 'radial'
+  from: string
+  to: string
+}
+
 export interface StyleState {
   fgColor: string
   bgColor: string
@@ -52,6 +60,14 @@ export interface StyleState {
   logoSize: number
   logoMargin: number
   hideBgDots: boolean
+  /** 前景渐变(码点/数据区双色渐变) */
+  fgGradient: FgGradient
+  /** 定位角独立颜色(为空跟随前景) */
+  cornerColor: string | null
+  /** 背景图(整码背景) */
+  bgImage: string | null
+  /** 码下方文字标签(印刷在码图内) */
+  labelText: string
 }
 
 export interface HistoryItem {
@@ -109,6 +125,10 @@ export const DEFAULT_STYLE: StyleState = {
   logoSize: 0.35,
   logoMargin: 4,
   hideBgDots: true,
+  fgGradient: { enabled: false, type: 'linear', from: '#0ea5e9', to: '#10b981' },
+  cornerColor: null,
+  bgImage: null,
+  labelText: '',
 }
 
 /** 一键美化模板:对 StyleState 的部分覆盖(通常颜色 + 码型) */

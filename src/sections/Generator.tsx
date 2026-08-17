@@ -92,6 +92,21 @@ function toLocalInput(unix: number | null): string {
   return `${d.getFullYear()}-${pad(d.getMonth() + 1)}-${pad(d.getDate())}T${pad(d.getHours())}:${pad(d.getMinutes())}`
 }
 
+/** 样式 → qr-code-styling 选项(渐变/定位角色/背景图) */
+function qrStyleOptions(style: StyleState) {
+  const g = style.fgGradient
+  const dotsColor = g?.enabled
+    ? ({ type: g.type, rotation: g.type === 'linear' ? Math.PI / 4 : 0, colorStops: [{ offset: 0, color: g.from }, { offset: 1, color: g.to }] } as unknown as string)
+    : style.fgColor
+  const corner = style.cornerColor || style.fgColor
+  return {
+    dotsOptions: { color: dotsColor, type: style.dotType },
+    backgroundOptions: style.bgImage ? { image: style.bgImage } : { color: style.bgColor },
+    cornersSquareOptions: { color: corner, type: style.cornerSquareType },
+    cornersDotOptions: { color: corner, type: style.cornerDotType },
+  }
+}
+
 function makeQR(style: StyleState, data: string): QRCodeStyling {
   return new QRCodeStyling({
     width: style.size,
@@ -107,10 +122,7 @@ function makeQR(style: StyleState, data: string): QRCodeStyling {
       imageSize: style.logoSize,
       hideBackgroundDots: style.hideBgDots,
     },
-    dotsOptions: { color: style.fgColor, type: style.dotType },
-    backgroundOptions: { color: style.bgColor },
-    cornersSquareOptions: { color: style.fgColor, type: style.cornerSquareType },
-    cornersDotOptions: { color: style.fgColor, type: style.cornerDotType },
+    ...qrStyleOptions(style),
   })
 }
 
@@ -163,6 +175,7 @@ export default function Generator() {
   const previewRef = useRef<HTMLDivElement>(null)
   const qrRef = useRef<QRCodeStyling | null>(null)
   const logoInputRef = useRef<HTMLInputElement>(null)
+  const bgImgInputRef = useRef<HTMLInputElement>(null)
 
   // 编辑模式:从 Dashboard 跳转过来时,sessionStorage 里带已有码
   useEffect(() => {
@@ -249,10 +262,7 @@ export default function Generator() {
           imageSize: style.logoSize,
           hideBackgroundDots: style.hideBgDots,
         },
-        dotsOptions: { color: style.fgColor, type: style.dotType },
-        backgroundOptions: { color: style.bgColor },
-        cornersSquareOptions: { color: style.fgColor, type: style.cornerSquareType },
-        cornersDotOptions: { color: style.fgColor, type: style.cornerDotType },
+        ...qrStyleOptions(style),
       })
     }, 200)
     return () => window.clearTimeout(t)
@@ -347,6 +357,44 @@ export default function Generator() {
           : '请先填写二维码内容',
       )
       return
+    }
+    // 有文字标签时(PNG/JPG): 码图 + 底部文字条合成后下载
+    if (style.labelText.trim() && ext !== 'svg') {
+      try {
+        const raw = await qrRef.current?.getRawData(ext)
+        if (!raw) throw new Error('empty')
+        const blob = raw instanceof Blob ? raw : new Blob([raw as BlobPart])
+        const dataUrl = await blobToDataUrl(blob)
+        const img = await new Promise<HTMLImageElement>((res, rej) => {
+          const im = new Image()
+          im.onload = () => res(im)
+          im.onerror = rej
+          im.src = dataUrl
+        })
+        const labelH = Math.round(style.size * 0.12)
+        const canvas = document.createElement('canvas')
+        canvas.width = style.size
+        canvas.height = style.size + labelH
+        const ctx = canvas.getContext('2d')!
+        ctx.fillStyle = style.bgColor
+        ctx.fillRect(0, 0, canvas.width, canvas.height)
+        ctx.drawImage(img, 0, 0)
+        ctx.fillStyle = style.fgGradient.enabled ? style.fgGradient.from : style.fgColor
+        ctx.font = `600 ${Math.round(labelH * 0.45)}px sans-serif`
+        ctx.textAlign = 'center'
+        ctx.textBaseline = 'middle'
+        ctx.fillText(style.labelText.trim(), canvas.width / 2, style.size + labelH / 2)
+        const out = canvas.toDataURL(ext === 'png' ? 'image/png' : 'image/jpeg', 0.92)
+        const a = document.createElement('a')
+        a.href = out
+        a.download = `qrcode-${Date.now()}.${ext}`
+        a.click()
+        await pushHistory()
+        toast.success(`已下载 ${ext.toUpperCase()} 图片`)
+        return
+      } catch {
+        /* 合成失败退回默认下载 */
+      }
     }
     await qrRef.current?.download({ name: `qrcode-${Date.now()}`, extension: ext })
     await pushHistory()
@@ -1057,6 +1105,90 @@ export default function Generator() {
               </Select>
             </div>
 
+            {/* ===== 高级样式(参考草料美化) ===== */}
+            <Separator />
+            <div className="space-y-4">
+              <Label className="text-xs font-medium text-muted-foreground">高级样式</Label>
+
+              {/* 前景渐变 */}
+              <div className="space-y-2">
+                <div className="flex items-center gap-2">
+                  <Switch
+                    id="fg-grad"
+                    checked={style.fgGradient.enabled}
+                    onCheckedChange={(v) => patchStyle('fgGradient', { ...style.fgGradient, enabled: v })}
+                  />
+                  <Label htmlFor="fg-grad" className="cursor-pointer text-sm font-normal">码点渐变色</Label>
+                </div>
+                {style.fgGradient.enabled && (
+                  <div className="flex items-center gap-2">
+                    <input type="color" value={style.fgGradient.from} onChange={(e) => patchStyle('fgGradient', { ...style.fgGradient, from: e.target.value })} className="h-8 w-10 cursor-pointer rounded border" />
+                    <span className="text-xs text-muted-foreground">→</span>
+                    <input type="color" value={style.fgGradient.to} onChange={(e) => patchStyle('fgGradient', { ...style.fgGradient, to: e.target.value })} className="h-8 w-10 cursor-pointer rounded border" />
+                    <Select value={style.fgGradient.type} onValueChange={(v) => patchStyle('fgGradient', { ...style.fgGradient, type: v as 'linear' | 'radial' })}>
+                      <SelectTrigger className="h-8 w-24 text-xs"><SelectValue /></SelectTrigger>
+                      <SelectContent>
+                        <SelectItem value="linear">线性</SelectItem>
+                        <SelectItem value="radial">径向</SelectItem>
+                      </SelectContent>
+                    </Select>
+                  </div>
+                )}
+              </div>
+
+              {/* 定位角独立颜色 */}
+              <div className="flex items-center gap-2">
+                <Switch
+                  id="corner-color"
+                  checked={style.cornerColor != null}
+                  onCheckedChange={(v) => patchStyle('cornerColor', v ? '#f59e0b' : null)}
+                />
+                <Label htmlFor="corner-color" className="cursor-pointer text-sm font-normal">定位角独立配色</Label>
+                {style.cornerColor != null && (
+                  <input type="color" value={style.cornerColor} onChange={(e) => patchStyle('cornerColor', e.target.value)} className="ml-auto h-8 w-10 cursor-pointer rounded border" />
+                )}
+              </div>
+
+              {/* 背景图 */}
+              <div className="flex items-center gap-2">
+                <input
+                  ref={bgImgInputRef}
+                  type="file"
+                  accept="image/*"
+                  className="hidden"
+                  onChange={(e) => {
+                    const f = e.target.files?.[0]
+                    e.target.value = ''
+                    if (!f) return
+                    const reader = new FileReader()
+                    reader.onload = () => patchStyle('bgImage', reader.result as string)
+                    reader.readAsDataURL(f)
+                  }}
+                />
+                <Button variant="outline" size="sm" onClick={() => bgImgInputRef.current?.click()}>
+                  {style.bgImage ? '更换背景图' : '上传背景图'}
+                </Button>
+                {style.bgImage && (
+                  <>
+                    <img src={style.bgImage} alt="" className="h-8 w-12 rounded border object-cover" />
+                    <Button variant="ghost" size="sm" className="h-7 text-xs text-destructive" onClick={() => patchStyle('bgImage', null)}>移除</Button>
+                  </>
+                )}
+              </div>
+
+              {/* 码下文字标签 */}
+              <div className="space-y-1.5">
+                <Label className="text-xs text-muted-foreground">码下方文字(随码一起导出)</Label>
+                <Input
+                  placeholder="如: 扫码查看详情"
+                  value={style.labelText}
+                  onChange={(e) => patchStyle('labelText', e.target.value)}
+                  maxLength={20}
+                  className="h-9"
+                />
+              </div>
+            </div>
+
             <Separator />
 
             <div className="space-y-3">
@@ -1199,6 +1331,14 @@ export default function Generator() {
                 ref={previewRef}
                 className="mx-auto w-full max-w-[280px] [&>canvas]:h-auto [&>canvas]:w-full [&>svg]:h-auto [&>svg]:w-full"
               />
+              {style.labelText.trim() && (
+                <p
+                  className="mt-1 text-center font-semibold"
+                  style={{ color: style.fgGradient.enabled ? style.fgGradient.from : style.fgColor, fontSize: 13 }}
+                >
+                  {style.labelText.trim()}
+                </p>
+              )}
             </div>
             {!payload && (
               <p className="text-center text-xs text-amber-600">
