@@ -38,7 +38,16 @@ Page({
           type: code.type,
           title: code.title || '',
           content,
-          style: code.style || { fgColor: '#1a1a2e', bgColor: '#ffffff', margin: 2, ecLevel: 'M' },
+          style: Object.assign(
+            {
+              fgColor: '#1a1a2e', bgColor: '#ffffff', margin: 2, ecLevel: 'M',
+              dotType: 'square', cornerSquareType: 'square', cornerDotType: 'square',
+              logo: '', logoSize: 0.35, logoMargin: 8,
+              fgGradient: { enabled: false, type: 'linear', from: '#0ea5e9', to: '#10b981' },
+              cornerColor: '', bgImage: '', labelText: '',
+            },
+            code.style || {},
+          ),
           fileName: code.fileName || '',
           shareCode: code.shareCode,
           editText,
@@ -83,6 +92,12 @@ Page({
     this.render()
   },
 
+  onStyleBgImage(e) {
+    this.bgLocal = e.detail.local
+    this.setData({ 'style.bgImage': e.detail.url })
+    this.render()
+  },
+
   onBlocksChange(e) {
     this.setData({ pageBlocks: e.detail.blocks })
   },
@@ -117,6 +132,10 @@ Page({
           logo: this.logoLocal || s.logo || '',
           logoSize: s.logoSize,
           logoMargin: s.logoMargin,
+          fgGradient: s.fgGradient,
+          cornerColor: s.cornerColor || '',
+          bgImage: this.bgLocal || s.bgImage || '',
+          labelText: s.labelText || '',
         })
         this.setData({ hasCode: true })
       })

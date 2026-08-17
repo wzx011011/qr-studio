@@ -115,6 +115,10 @@ Page({
       logo: '',
       logoSize: 0.35,
       logoMargin: 8,
+      fgGradient: { enabled: false, type: 'linear', from: '#0ea5e9', to: '#10b981' },
+      cornerColor: '',
+      bgImage: '',
+      labelText: '',
     },
     hasCode: false,
     savedShareCode: '',
@@ -297,6 +301,12 @@ Page({
     this.reRenderStyle()
   },
 
+  onStyleBgImage(e) {
+    this.bgLocal = e.detail.local
+    this.setData({ 'style.bgImage': e.detail.url })
+    this.reRenderStyle()
+  },
+
   reRenderStyle() {
     if (this.lastPayload) this.render(this.lastPayload)
   },
@@ -390,6 +400,10 @@ Page({
           logo: this.logoLocal || s.logo || '',
           logoSize: s.logoSize,
           logoMargin: s.logoMargin,
+          fgGradient: s.fgGradient,
+          cornerColor: s.cornerColor || '',
+          bgImage: this.bgLocal || s.bgImage || '',
+          labelText: s.labelText || '',
         })
         this.setData({ hasCode: true })
       })
@@ -841,10 +855,14 @@ Page({
         dotType: 'square',
         cornerSquareType: 'square',
         cornerDotType: 'square',
-        // 已选的 Logo 不被模板覆盖(与网页版模板行为一致)
+        // Logo 与高级美化(渐变/定位角色/背景图/标签)不被模板覆盖,与网页版模板行为一致
         logo: this.data.style.logo,
         logoSize: this.data.style.logoSize,
         logoMargin: this.data.style.logoMargin,
+        fgGradient: this.data.style.fgGradient,
+        cornerColor: this.data.style.cornerColor,
+        bgImage: this.data.style.bgImage,
+        labelText: this.data.style.labelText,
       },
       tpl.style || {},
     )

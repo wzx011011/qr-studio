@@ -32,12 +32,76 @@ Component({
       { v: 'dot', l: '圆形' },
     ],
     ecLevels: ['L', 'M', 'Q', 'H'],
+    gradTypes: [
+      { v: 'linear', l: '线性' },
+      { v: 'radial', l: '径向' },
+    ],
+    gradColors: ['#0ea5e9', '#10b981', '#2563eb', '#7c3aed', '#db2777', '#ea580c', '#f59f00', '#059669', '#1a1a2e', '#f8fafc'],
     uploading: false,
   },
 
   methods: {
     emitPatch(patch) {
       this.triggerEvent('change', patch)
+    },
+
+    // ---------- 前景渐变 ----------
+    toggleGradient(e) {
+      const g = Object.assign({}, this.data.qrStyle.fgGradient || {}, { enabled: e.detail.value })
+      this.emitPatch({ fgGradient: g })
+    },
+
+    setGradType(e) {
+      const g = Object.assign({}, this.data.qrStyle.fgGradient || {}, { type: e.currentTarget.dataset.v })
+      this.emitPatch({ fgGradient: g })
+    },
+
+    setGradFrom(e) {
+      const g = Object.assign({}, this.data.qrStyle.fgGradient || {}, { from: e.currentTarget.dataset.c })
+      this.emitPatch({ fgGradient: g })
+    },
+
+    setGradTo(e) {
+      const g = Object.assign({}, this.data.qrStyle.fgGradient || {}, { to: e.currentTarget.dataset.c })
+      this.emitPatch({ fgGradient: g })
+    },
+
+    // ---------- 定位角独立配色 ----------
+    setCornerColor(e) {
+      this.emitPatch({ cornerColor: e.currentTarget.dataset.c || null })
+    },
+
+    // ---------- 背景图 ----------
+    chooseBgImage() {
+      if (this.data.uploading) return
+      wx.chooseMedia({
+        count: 1,
+        mediaType: ['image'],
+        sizeType: ['compressed'],
+        success: (res) => {
+          const f = res.tempFiles && res.tempFiles[0]
+          if (!f) return
+          this.setData({ uploading: true })
+          uploadFile(f.tempFilePath)
+            .then((r) => {
+              this.setData({ uploading: false })
+              this.triggerEvent('bgimage', { local: f.tempFilePath, url: BASE_URL + r.fileUrl })
+            })
+            .catch(() => {
+              this.setData({ uploading: false })
+              wx.showToast({ title: '背景图上传失败', icon: 'none' })
+            })
+        },
+      })
+    },
+
+    removeBgImage() {
+      this.emitPatch({ bgImage: '' })
+    },
+
+    // ---------- 码下文字标签 ----------
+    onLabelText(e) {
+      this.emitPatch({ labelText: e.detail.value })
     },
 
     onPreset(e) {

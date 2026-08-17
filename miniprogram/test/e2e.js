@@ -302,6 +302,59 @@ async function main() {
     ok('码点=圆点 定位框=圆形', d.style.dotType === 'dots' && d.style.cornerSquareType === 'dot', { dot: d.style.dotType, corner: d.style.cornerSquareType })
     ok('自定义背景色生效', d.style.bgColor === '#fdf2f8', d.style.bgColor)
     ok('圆点+圆定位重绘成功(hasCode)', d.hasCode === true)
+    // 高级美化:渐变 / 定位角独立配色 / 码下文字
+    await T(
+      mp.evaluate(() => {
+        const c = getCurrentPages().slice(-1)[0].selectComponent('#styleEditor')
+        c.toggleGradient({ detail: { value: true } })
+        c.setGradType({ currentTarget: { dataset: { v: 'radial' } } })
+        c.setCornerColor({ currentTarget: { dataset: { c: '#dc2626' } } })
+        c.onLabelText({ detail: { value: '扫码巡检' } })
+        return true
+      }),
+      'gradient/cornerColor/labelText',
+    )
+    await delay(400)
+    d = (await cur()).d
+    ok('码点渐变启用(径向双色)', d.style.fgGradient.enabled === true && d.style.fgGradient.type === 'radial', d.style.fgGradient)
+    ok('定位角独立配色', d.style.cornerColor === '#dc2626', d.style.cornerColor)
+    ok('码下文字标签', d.style.labelText === '扫码巡检', d.style.labelText)
+    ok('渐变+标签重绘成功(hasCode)', d.hasCode === true)
+    // 画布实际像素验证:标签行存在(底部有文字色像素)+ 渐变双色存在
+    const px = await T(
+      mp.evaluate(
+        () =>
+          new Promise((resolve) => {
+            wx.createSelectorQuery()
+              .in(getCurrentPages().slice(-1)[0])
+              .select('#qrCanvas')
+              .fields({ node: true })
+              .exec((res) => {
+                const canvas = res[0].node
+                const ctx = canvas.getContext('2d')
+                const w = canvas.width
+                const h = canvas.height
+                const data = ctx.getImageData(0, 0, w, h).data
+                let gradFrom = 0
+                let gradTo = 0
+                let label = 0
+                for (let i = 0; i < data.length; i += 4) {
+                  const r = data[i]
+                  const g = data[i + 1]
+                  const b = data[i + 2]
+                  if (r === 14 && g === 165 && b === 233) gradFrom++
+                  if (r === 16 && g === 184 && b === 129) gradTo++
+                  if (r > 200 && g < 90 && b < 90) label++
+                }
+                resolve({ w, h, gradFrom, gradTo, label })
+              })
+          }),
+      ),
+      '像素校验',
+    )
+    ok('画布加高(码下标签行)', px.h > px.w, px)
+    ok('渐变双色像素均出现', px.gradFrom > 0 && px.gradTo > 0, { from: px.gradFrom, to: px.gradTo })
+    ok('标签文字像素存在', px.label > 50, px.label)
   })
 
   await step('T4 扫码与历史页', async () => {

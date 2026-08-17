@@ -61,8 +61,8 @@ function drawModule(ctx, type, x, y, cell) {
 
 /** 三个定位眼(外框7×7 + 空心5×5 + 中心3×3) */
 function drawFinder(ctx, styles, x, y, cell) {
-  const { cornerSquareType, cornerDotType, fgColor, bgColor } = styles
-  ctx.fillStyle = fgColor
+  const { cornerSquareType, cornerDotType, cornerFill, bgFill } = styles
+  ctx.fillStyle = cornerFill
   if (cornerSquareType === 'dot') {
     circlePath(ctx, x + 3.5 * cell, y + 3.5 * cell, 3.5 * cell)
     ctx.fill()
@@ -72,7 +72,7 @@ function drawFinder(ctx, styles, x, y, cell) {
   } else {
     ctx.fillRect(x, y, 7 * cell + 0.5, 7 * cell + 0.5)
   }
-  ctx.fillStyle = bgColor
+  ctx.fillStyle = bgFill
   if (cornerSquareType === 'dot') {
     circlePath(ctx, x + 3.5 * cell, y + 3.5 * cell, 2.5 * cell)
     ctx.fill()
@@ -82,7 +82,7 @@ function drawFinder(ctx, styles, x, y, cell) {
   } else {
     ctx.fillRect(x + cell, y + cell, 5 * cell + 0.5, 5 * cell + 0.5)
   }
-  ctx.fillStyle = fgColor
+  ctx.fillStyle = cornerFill
   if (cornerDotType === 'dot') {
     circlePath(ctx, x + 3.5 * cell, y + 3.5 * cell, 1.5 * cell)
     ctx.fill()
@@ -91,28 +91,51 @@ function drawFinder(ctx, styles, x, y, cell) {
   }
 }
 
+function loadImage(canvas, src) {
+  if (!src) return Promise.resolve(null)
+  return new Promise((resolve) => {
+    const img = canvas.createImage()
+    img.onload = () => resolve(img)
+    img.onerror = () => resolve(null)
+    img.src = src
+  })
+}
+
+/** 等比铺满绘制(背景图 cover 模式) */
+function drawCover(ctx, img, x, y, w, h) {
+  const s = Math.max(w / img.width, h / img.height)
+  const iw = img.width * s
+  const ih = img.height * s
+  ctx.drawImage(img, x + (w - iw) / 2, y + (h - ih) / 2, iw, ih)
+}
+
 /**
  * 在 canvas 2d 节点上绘制(美化)二维码。
  * @param {Object} canvas SelectorQuery 获取的 canvas node
  * @param {Object} opts
  *   { text, size, margin, fgColor, bgColor, ecLevel,
  *     dotType, cornerSquareType, cornerDotType,
- *     logo, logoSize(0-1 占整图比例), logoMargin }
- * @returns {Promise<void>} Logo 异步加载完成后 resolve,保存相册前应等待
+ *     logo, logoSize(0-1 占整图比例), logoMargin,
+ *     fgGradient: {enabled,type:'linear'|'radial',from,to},
+ *     cornerColor(定位角独立色,null 跟随前景),
+ *     bgImage(整码背景图 URL),
+ *     labelText(码下文字标签,画布加高一行) }
+ * @returns {Promise<{height:number}>} 图片全部绘制完成后 resolve,height 为画布逻辑高(size+标签行)
  */
-function drawQR(canvas, opts) {
+async function drawQR(canvas, opts) {
   opts = opts || {}
   const text = opts.text || ' '
   const size = opts.size || 280
   const margin = opts.margin == null ? 2 : opts.margin
-  const styles = {
-    fgColor: opts.fgColor || '#1a1a2e',
-    bgColor: opts.bgColor || '#ffffff',
-    dotType: opts.dotType || 'square',
-    cornerSquareType: opts.cornerSquareType || 'square',
-    cornerDotType: opts.cornerDotType || 'square',
-  }
   const ecLevel = opts.ecLevel || 'M'
+  const labelText = String(opts.labelText || '').trim()
+  const labelH = labelText ? Math.round(size * 0.14) : 0
+  const height = size + labelH
+
+  const [bgImg, logoImg] = await Promise.all([
+    loadImage(canvas, opts.bgImage),
+    loadImage(canvas, opts.logo),
+  ])
 
   const qr = qrcode(0, ecLevel)
   qr.addData(text)
@@ -123,20 +146,41 @@ function drawQR(canvas, opts) {
   const info = wx.getWindowInfo ? wx.getWindowInfo() : wx.getSystemInfoSync()
   const dpr = info.pixelRatio
   canvas.width = size * dpr
-  canvas.height = size * dpr
+  canvas.height = height * dpr
   ctx.scale(dpr, dpr)
 
-  ctx.fillStyle = styles.bgColor
-  ctx.fillRect(0, 0, size, size)
+  // 背景层:纯色打底,背景图 cover 覆盖
+  ctx.fillStyle = opts.bgColor || '#ffffff'
+  ctx.fillRect(0, 0, size, height)
+  if (bgImg) drawCover(ctx, bgImg, 0, 0, size, size)
+
+  // 前景填充:纯色或双色渐变(码点与定位角共用,定位角可被 cornerColor 覆盖)
+  const grad = opts.fgGradient
+  let fgFill = opts.fgColor || '#1a1a2e'
+  if (grad && grad.enabled) {
+    const g =
+      grad.type === 'radial'
+        ? ctx.createRadialGradient(size / 2, size / 2, 0, size / 2, size / 2, size / 2)
+        : ctx.createLinearGradient(0, 0, size, size)
+    g.addColorStop(0, grad.from || fgFill)
+    g.addColorStop(1, grad.to || fgFill)
+    fgFill = g
+  }
+  const styles = {
+    cornerFill: opts.cornerColor || fgFill,
+    bgFill: opts.bgColor || '#ffffff',
+    cornerSquareType: opts.cornerSquareType || 'square',
+    cornerDotType: opts.cornerDotType || 'square',
+  }
 
   const cell = size / (count + margin * 2)
-  ctx.fillStyle = styles.fgColor
+  ctx.fillStyle = fgFill
   const inFinder = (r, c) =>
     (r < 7 && c < 7) || (r < 7 && c >= count - 7) || (r >= count - 7 && c < 7)
   for (let r = 0; r < count; r++) {
     for (let c = 0; c < count; c++) {
       if (!qr.isDark(r, c) || inFinder(r, c)) continue
-      drawModule(ctx, styles.dotType, (c + margin) * cell, (r + margin) * cell, cell)
+      drawModule(ctx, opts.dotType || 'square', (c + margin) * cell, (r + margin) * cell, cell)
     }
   }
 
@@ -145,24 +189,30 @@ function drawQR(canvas, opts) {
   drawFinder(ctx, styles, off + (count - 7) * cell, off, cell)
   drawFinder(ctx, styles, off, off + (count - 7) * cell, cell)
 
-  if (!opts.logo) return Promise.resolve()
-  const boxSide = size * (opts.logoSize || 0.35)
-  const pad = Math.max(2, (opts.logoMargin == null ? 8 : opts.logoMargin) * (size / 220))
-  const x0 = (size - boxSide) / 2 - pad
-  const y0 = x0
-  ctx.fillStyle = '#ffffff'
-  roundRectPath(ctx, x0, y0, boxSide + pad * 2, boxSide + pad * 2, pad * 0.9)
-  ctx.fill()
+  // 码下文字标签(印刷在码图内,导出即所见)
+  if (labelText) {
+    ctx.fillStyle = opts.bgColor || '#ffffff'
+    ctx.fillRect(0, size, size, labelH)
+    ctx.fillStyle = opts.fgColor || '#1a1a2e'
+    ctx.font = 'bold ' + Math.floor(labelH * 0.42) + 'px sans-serif'
+    ctx.textAlign = 'center'
+    ctx.textBaseline = 'middle'
+    ctx.fillText(labelText, size / 2, size + labelH / 2, size * 0.94)
+  }
 
-  return new Promise((resolve) => {
-    const img = canvas.createImage()
-    img.onload = () => {
-      ctx.drawImage(img, (size - boxSide) / 2, (size - boxSide) / 2, boxSide, boxSide)
-      resolve()
-    }
-    img.onerror = () => resolve()
-    img.src = opts.logo
-  })
+  // Logo:白底圆角衬底 + 居中图
+  if (logoImg) {
+    const boxSide = size * (opts.logoSize || 0.35)
+    const pad = Math.max(2, (opts.logoMargin == null ? 8 : opts.logoMargin) * (size / 220))
+    const x0 = (size - boxSide) / 2 - pad
+    const y0 = x0
+    ctx.fillStyle = '#ffffff'
+    roundRectPath(ctx, x0, y0, boxSide + pad * 2, boxSide + pad * 2, pad * 0.9)
+    ctx.fill()
+    ctx.drawImage(logoImg, (size - boxSide) / 2, (size - boxSide) / 2, boxSide, boxSide)
+  }
+
+  return { height }
 }
 
 /** 获取页面内的 canvas 2d 节点 */

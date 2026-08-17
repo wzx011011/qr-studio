@@ -288,7 +288,7 @@
 
   <!-- ===== 生成结果(canvas 常驻,占位层覆盖) ===== -->
   <view class="qr-hero" hidden="{{tab==='tpl'||tab==='decode'}}">
-    <canvas type="2d" id="qrCanvas" class="qr-hero-canvas"></canvas>
+    <canvas type="2d" id="qrCanvas" class="qr-hero-canvas" style="{{style.labelText ? 'height:530rpx' : ''}}"></canvas>
     <view wx:if="{{!hasCode}}" class="qr-placeholder">
       <view class="qr-placeholder-icon">⬜</view>
       <view class="qr-placeholder-text">填写内容后点击「生成二维码」</view>
@@ -306,6 +306,6 @@
       <view class="cell-title">样式设置</view>
       <view class="muted">{{styleFold?'收起':'模板 / 颜色 / 码型 / Logo ▾'}}</view>
     </view>
-    <style-editor wx:if="{{styleFold}}" id="styleEditor" qr-style="{{style}}" bindchange="onStyleChange" bindpreset="onStylePreset" bindlogo="onStyleLogo" />
+    <style-editor wx:if="{{styleFold}}" id="styleEditor" qr-style="{{style}}" bindchange="onStyleChange" bindpreset="onStylePreset" bindlogo="onStyleLogo" bindbgimage="onStyleBgImage" />
   </view>
 </view>

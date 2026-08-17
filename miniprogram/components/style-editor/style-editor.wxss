@@ -49,3 +49,28 @@
   font-size: 22rpx;
   margin-top: 12rpx;
 }
+
+.grad-hint {
+  font-size: 22rpx;
+}
+
+.grad-types {
+  margin-top: 16rpx;
+}
+
+.grad-colors {
+  margin-top: 16rpx;
+}
+
+.grad-line {
+  display: flex;
+  align-items: center;
+  margin-bottom: 12rpx;
+}
+
+.grad-label {
+  font-size: 24rpx;
+  color: #6b7280;
+  width: 64rpx;
+  flex-shrink: 0;
+}

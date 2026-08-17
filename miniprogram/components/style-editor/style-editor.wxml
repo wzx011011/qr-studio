@@ -47,6 +47,62 @@
 </view>
 
 <view class="field">
+  <view class="field-label">码点渐变色</view>
+  <view class="row-between">
+    <switch checked="{{qrStyle.fgGradient.enabled}}" color="#07C160" bindchange="toggleGradient" />
+    <view class="muted grad-hint">双色渐变(线性/径向)</view>
+  </view>
+  <block wx:if="{{qrStyle.fgGradient.enabled}}">
+    <view class="chip-row grad-types">
+      <view wx:for="{{gradTypes}}" wx:key="v" class="chip chip-sm {{qrStyle.fgGradient.type===item.v?'active':''}}" data-v="{{item.v}}" bindtap="setGradType">{{item.l}}</view>
+    </view>
+    <view class="grad-colors">
+      <view class="grad-line">
+        <text class="grad-label">起点</text>
+        <view class="chip-row">
+          <view wx:for="{{gradColors}}" wx:key="*this" class="color-dot {{qrStyle.fgGradient.from===item?'sel':''}}" style="background:{{item}}" data-c="{{item}}" bindtap="setGradFrom"></view>
+        </view>
+      </view>
+      <view class="grad-line">
+        <text class="grad-label">终点</text>
+        <view class="chip-row">
+          <view wx:for="{{gradColors}}" wx:key="*this" class="color-dot {{qrStyle.fgGradient.to===item?'sel':''}}" style="background:{{item}}" data-c="{{item}}" bindtap="setGradTo"></view>
+        </view>
+      </view>
+    </view>
+  </block>
+</view>
+
+<view class="field">
+  <view class="field-label">定位角配色</view>
+  <view class="chip-row">
+    <view class="chip chip-sm {{qrStyle.cornerColor?'':'active'}}" data-c="" bindtap="setCornerColor">跟随码色</view>
+    <view wx:for="{{gradColors}}" wx:key="*this" class="color-dot {{qrStyle.cornerColor===item?'sel':''}}" style="background:{{item}}" data-c="{{item}}" bindtap="setCornerColor"></view>
+  </view>
+</view>
+
+<view class="field">
+  <view class="field-label">背景图</view>
+  <view class="logo-row">
+    <view wx:if="{{!qrStyle.bgImage}}" class="logo-pick" hover-class="cell-hover" bindtap="chooseBgImage">
+      <text>{{uploading ? '上传中...' : '+ 添加背景图(铺满整码)'}}</text>
+    </view>
+    <block wx:else>
+      <image class="logo-thumb" src="{{qrStyle.bgImage}}" mode="aspectFill" />
+      <view class="logo-ops">
+        <view class="btn-mini" hover-class="btn-hover" bindtap="chooseBgImage">更换</view>
+        <view class="btn-mini danger" hover-class="btn-hover" bindtap="removeBgImage">移除</view>
+      </view>
+    </block>
+  </view>
+</view>
+
+<view class="field">
+  <view class="field-label">码下文字标签</view>
+  <input class="field-input" placeholder="如:扫码关注我们(印刷在码图底部)" value="{{qrStyle.labelText}}" bindinput="onLabelText" />
+</view>
+
+<view class="field">
   <view class="field-label">容错级别</view>
   <view class="chip-row">
     <view wx:for="{{ecLevels}}" wx:key="*this" class="chip chip-sm {{qrStyle.ecLevel===item?'active':''}}" data-e="{{item}}" bindtap="setEc">{{item}}</view>

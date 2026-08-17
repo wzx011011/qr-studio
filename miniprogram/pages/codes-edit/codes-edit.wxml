@@ -44,12 +44,12 @@
     <!-- 样式 -->
     <view class="card">
       <view class="card-title">样式</view>
-      <style-editor qr-style="{{style}}" bindchange="onStyleChange" bindpreset="onStylePreset" bindlogo="onStyleLogo" />
+      <style-editor qr-style="{{style}}" bindchange="onStyleChange" bindpreset="onStylePreset" bindlogo="onStyleLogo" bindbgimage="onStyleBgImage" />
     </view>
 
     <!-- 预览 -->
     <view class="card preview-card" hidden="{{!hasCode}}">
-      <canvas type="2d" id="qrCanvas" class="qr-canvas"></canvas>
+      <canvas type="2d" id="qrCanvas" class="qr-canvas" style="{{style.labelText ? 'height:530rpx' : ''}}"></canvas>
     </view>
 
     <!-- 沉底操作栏 -->
