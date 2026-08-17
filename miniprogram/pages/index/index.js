@@ -104,7 +104,18 @@ Page({
     // 内容状态
     type: 'text',
     content: defaultContent(),
-    style: { fgColor: '#1a1a2e', bgColor: '#ffffff', margin: 2, ecLevel: 'M' },
+    style: {
+      fgColor: '#1a1a2e',
+      bgColor: '#ffffff',
+      margin: 2,
+      ecLevel: 'M',
+      dotType: 'square',
+      cornerSquareType: 'square',
+      cornerDotType: 'square',
+      logo: '',
+      logoSize: 0.35,
+      logoMargin: 8,
+    },
     hasCode: false,
     savedShareCode: '',
     savedUrl: '',
@@ -122,8 +133,6 @@ Page({
     fieldTypes: FIELD_TYPES,
     // 样式折叠
     styleFold: false,
-    fgColors: ['#1a1a2e', '#2f9e44', '#237df5', '#c92a2a', '#f59f00', '#7048e8'],
-    ecLevels: ['L', 'M', 'Q', 'H'],
     wifiEnc: ['WPA', 'WEP', 'nopass'],
     // 模板库
     tplSource: 'official',
@@ -267,14 +276,29 @@ Page({
     this.computeAndRender()
   },
 
-  setFg(e) {
-    this.setData({ 'style.fgColor': e.currentTarget.dataset.c })
-    this.computeAndRender()
+  // ---------- 样式编辑器(style-editor 组件事件) ----------
+  onStyleChange(e) {
+    this.setData({ style: Object.assign({}, this.data.style, e.detail) })
+    this.reRenderStyle()
   },
 
-  setEc(e) {
-    this.setData({ 'style.ecLevel': e.currentTarget.dataset.e })
-    this.computeAndRender()
+  onStylePreset(e) {
+    // 模板合并颜色+码型,不影响 Logo/容错(与网页版行为一致)
+    const merge = Object.assign({}, this.data.style, e.detail)
+    delete merge.logo
+    merge.ecLevel = this.data.style.ecLevel
+    this.setData({ style: merge })
+    this.reRenderStyle()
+  },
+
+  onStyleLogo(e) {
+    this.logoLocal = e.detail.local
+    this.setData({ 'style.logo': e.detail.url })
+    this.reRenderStyle()
+  },
+
+  reRenderStyle() {
+    if (this.lastPayload) this.render(this.lastPayload)
   },
 
   toggleStyle() {
@@ -348,16 +372,24 @@ Page({
   },
 
   render(payload) {
+    this.lastPayload = payload
     getCanvasNode(this, '#qrCanvas')
       .then((res) => {
         const s = this.data.style
-        drawQR(res.node, {
+        // logoLocal 是刚上传的本地临时图(画布立即可绘);style.logo 为云端地址,兜底
+        this.renderDone = drawQR(res.node, {
           text: payload,
           size: 600,
           margin: s.margin,
           fgColor: s.fgColor,
           bgColor: s.bgColor,
           ecLevel: s.ecLevel,
+          dotType: s.dotType,
+          cornerSquareType: s.cornerSquareType,
+          cornerDotType: s.cornerDotType,
+          logo: this.logoLocal || s.logo || '',
+          logoSize: s.logoSize,
+          logoMargin: s.logoMargin,
         })
         this.setData({ hasCode: true })
       })
@@ -367,7 +399,8 @@ Page({
   // ---------- 保存 ----------
   saveImage() {
     if (!this.data.hasCode) return
-    getCanvasNode(this, '#qrCanvas').then((res) => {
+    Promise.resolve(this.renderDone).then(() => {
+      getCanvasNode(this, '#qrCanvas').then((res) => {
       wx.canvasToTempFilePath({
         canvas: res.node,
         success: (r) => {
@@ -389,6 +422,7 @@ Page({
             },
           })
         },
+      })
       })
     })
   },
@@ -798,7 +832,22 @@ Page({
     Object.keys(tpl.content || {}).forEach((k) => {
       content[k] = tpl.content[k]
     })
-    const style = Object.assign({ fgColor: '#1a1a2e', bgColor: '#ffffff', margin: 2, ecLevel: 'M' }, tpl.style || {})
+    const style = Object.assign(
+      {
+        fgColor: '#1a1a2e',
+        bgColor: '#ffffff',
+        margin: 2,
+        ecLevel: 'M',
+        dotType: 'square',
+        cornerSquareType: 'square',
+        cornerDotType: 'square',
+        // 已选的 Logo 不被模板覆盖(与网页版模板行为一致)
+        logo: this.data.style.logo,
+        logoSize: this.data.style.logoSize,
+        logoMargin: this.data.style.logoMargin,
+      },
+      tpl.style || {},
+    )
     this.setData({
       tab: 'text',
       type: tpl.type,

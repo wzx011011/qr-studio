@@ -22,8 +22,6 @@ Page({
     editText: '',
     pageBlocks: [],
     labels: LABELS,
-    fgColors: ['#1a1a2e', '#2c7be5', '#c92a2a', '#2f9e44', '#f59f00', '#7048e8'],
-    ecLevels: ['L', 'M', 'Q', 'H'],
     hasCode: false,
   },
 
@@ -66,13 +64,22 @@ Page({
     this.render()
   },
 
-  setFg(e) {
-    this.setData({ 'style.fgColor': e.currentTarget.dataset.c })
+  // ---------- 样式编辑器(style-editor 组件事件) ----------
+  onStyleChange(e) {
+    this.setData({ style: Object.assign({}, this.data.style, e.detail) })
     this.render()
   },
 
-  setEc(e) {
-    this.setData({ 'style.ecLevel': e.currentTarget.dataset.e })
+  onStylePreset(e) {
+    const merge = Object.assign({}, this.data.style, e.detail)
+    delete merge.logo
+    this.setData({ style: merge })
+    this.render()
+  },
+
+  onStyleLogo(e) {
+    this.logoLocal = e.detail.local
+    this.setData({ 'style.logo': e.detail.url })
     this.render()
   },
 
@@ -104,6 +111,12 @@ Page({
           fgColor: s.fgColor,
           bgColor: s.bgColor || '#ffffff',
           ecLevel: s.ecLevel,
+          dotType: s.dotType,
+          cornerSquareType: s.cornerSquareType,
+          cornerDotType: s.cornerDotType,
+          logo: this.logoLocal || s.logo || '',
+          logoSize: s.logoSize,
+          logoMargin: s.logoMargin,
         })
         this.setData({ hasCode: true })
       })

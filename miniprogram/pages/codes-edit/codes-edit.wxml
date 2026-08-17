@@ -44,16 +44,7 @@
     <!-- 样式 -->
     <view class="card">
       <view class="card-title">样式</view>
-      <view class="field"><view class="field-label">码色</view>
-        <view class="chip-row">
-          <view wx:for="{{fgColors}}" wx:key="*this" class="color-dot {{style.fgColor===item?'sel':''}}" style="background:{{item}}" data-c="{{item}}" bindtap="setFg"></view>
-        </view>
-      </view>
-      <view class="field"><view class="field-label">容错级别</view>
-        <view class="chip-row">
-          <view wx:for="{{ecLevels}}" wx:key="*this" class="chip chip-sm {{style.ecLevel===item?'active':''}}" data-e="{{item}}" bindtap="setEc">{{item}}</view>
-        </view>
-      </view>
+      <style-editor qr-style="{{style}}" bindchange="onStyleChange" bindpreset="onStylePreset" bindlogo="onStyleLogo" />
     </view>
 
     <!-- 预览 -->

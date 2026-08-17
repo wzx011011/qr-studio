@@ -300,23 +300,12 @@
     <view wx:if="{{savedUrl}}" class="res-link" bindtap="copyLink">活码链接:{{savedUrl}}(点击复制)</view>
   </view>
 
-  <!-- 样式(默认折叠) -->
-  <view wx:if="{{tab==='text'||tab==='url'}}" class="card">
+  <!-- 样式编辑器(默认折叠,所有可生码类型通用) -->
+  <view wx:if="{{tab!=='tpl'&&tab!=='decode'}}" class="card">
     <view class="row-between fold-head" bindtap="toggleStyle">
       <view class="cell-title">样式设置</view>
-      <view class="muted">{{styleFold?'收起':'颜色 / 容错级别 ▾'}}</view>
+      <view class="muted">{{styleFold?'收起':'模板 / 颜色 / 码型 / Logo ▾'}}</view>
     </view>
-    <block wx:if="{{styleFold}}">
-      <view class="field"><view class="field-label">码色</view>
-        <view class="chip-row">
-          <view wx:for="{{fgColors}}" wx:key="*this" class="color-dot {{style.fgColor===item?'sel':''}}" style="background:{{item}}" data-c="{{item}}" bindtap="setFg"></view>
-        </view>
-      </view>
-      <view class="field"><view class="field-label">容错级别</view>
-        <view class="chip-row">
-          <view wx:for="{{ecLevels}}" wx:key="*this" class="chip chip-sm {{style.ecLevel===item?'active':''}}" data-e="{{item}}" bindtap="setEc">{{item}}</view>
-        </view>
-      </view>
-    </block>
+    <style-editor wx:if="{{styleFold}}" id="styleEditor" qr-style="{{style}}" bindchange="onStyleChange" bindpreset="onStylePreset" bindlogo="onStyleLogo" />
   </view>
 </view>

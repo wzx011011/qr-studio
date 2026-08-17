@@ -1,0 +1,75 @@
+<view class="field">
+  <view class="field-label">样式模板</view>
+  <view class="chip-row">
+    <view
+      wx:for="{{presets}}"
+      wx:key="id"
+      class="chip chip-sm {{qrStyle.fgColor===item.style.fgColor && qrStyle.bgColor===item.style.bgColor && qrStyle.dotType===item.style.dotType ? 'active' : ''}}"
+      data-id="{{item.id}}"
+      bindtap="onPreset"
+    >{{item.name}}</view>
+  </view>
+</view>
+
+<view class="field">
+  <view class="field-label">码色</view>
+  <view class="chip-row">
+    <view wx:for="{{fgColors}}" wx:key="*this" class="color-dot {{qrStyle.fgColor===item?'sel':''}}" style="background:{{item}}" data-c="{{item}}" bindtap="setFg"></view>
+  </view>
+</view>
+
+<view class="field">
+  <view class="field-label">背景色</view>
+  <view class="chip-row">
+    <view wx:for="{{bgColors}}" wx:key="*this" class="color-dot {{qrStyle.bgColor===item?'sel':''}}" style="background:{{item}}" data-c="{{item}}" bindtap="setBg"></view>
+  </view>
+</view>
+
+<view class="field">
+  <view class="field-label">码点形状</view>
+  <view class="chip-row">
+    <view wx:for="{{dotTypes}}" wx:key="v" class="chip chip-sm {{qrStyle.dotType===item.v?'active':''}}" data-v="{{item.v}}" bindtap="setDot">{{item.l}}</view>
+  </view>
+</view>
+
+<view class="field">
+  <view class="field-label">定位框形状</view>
+  <view class="chip-row">
+    <view wx:for="{{cornerSquares}}" wx:key="v" class="chip chip-sm {{qrStyle.cornerSquareType===item.v?'active':''}}" data-v="{{item.v}}" bindtap="setCornerSquare">{{item.l}}</view>
+  </view>
+</view>
+
+<view class="field">
+  <view class="field-label">定位点形状</view>
+  <view class="chip-row">
+    <view wx:for="{{cornerDots}}" wx:key="v" class="chip chip-sm {{qrStyle.cornerDotType===item.v?'active':''}}" data-v="{{item.v}}" bindtap="setCornerDot">{{item.l}}</view>
+  </view>
+</view>
+
+<view class="field">
+  <view class="field-label">容错级别</view>
+  <view class="chip-row">
+    <view wx:for="{{ecLevels}}" wx:key="*this" class="chip chip-sm {{qrStyle.ecLevel===item?'active':''}}" data-e="{{item}}" bindtap="setEc">{{item}}</view>
+  </view>
+</view>
+
+<view class="field">
+  <view class="field-label">Logo</view>
+  <view class="logo-row">
+    <view wx:if="{{!qrStyle.logo}}" class="logo-pick" hover-class="cell-hover" bindtap="chooseLogo">
+      <text>{{uploading ? '上传中...' : '+ 添加 Logo 图片'}}</text>
+    </view>
+    <block wx:else>
+      <image class="logo-thumb" src="{{qrStyle.logo}}" mode="aspectFit" />
+      <view class="logo-ops">
+        <view class="btn-mini" hover-class="btn-hover" bindtap="chooseLogo">更换</view>
+        <view class="btn-mini danger" hover-class="btn-hover" bindtap="removeLogo">移除</view>
+      </view>
+    </block>
+  </view>
+  <view wx:if="{{qrStyle.logo}}" class="logo-size-row">
+    <text class="logo-size-label">大小</text>
+    <slider class="logo-slider" min="15" max="45" value="{{qrStyle.logoSize*100}}" activeColor="#07C160" block-size="20" bindchange="onLogoSize" />
+  </view>
+  <view class="logo-tip muted">建议上传正方形图片;加 Logo 请把容错级别设为 H</view>
+</view>

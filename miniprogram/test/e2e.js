@@ -259,6 +259,51 @@ async function main() {
     ok('删除字段成功', d.formFields.length === 3 || d.formFields.length === 4, d.formFields.length)
   })
 
+  await step('T3c 样式编辑器(模板/码型/重绘)', async () => {
+    console.log('【T3c 样式编辑器】')
+    await callPage('switchTypeTab', { currentTarget: { dataset: { tab: 'text' } } })
+    await setPageData({ 'content.text': 'E2E样式测试' })
+    await callPage('computeAndRender')
+    await delay(500)
+    await callPage('toggleStyle') // 展开样式卡 → 渲染 style-editor 组件
+    await delay(500)
+    const comp = await T(
+      mp.evaluate(() => {
+        const c = getCurrentPages().slice(-1)[0].selectComponent('#styleEditor')
+        return c ? { ok: true, presets: c.data.presets.length } : { ok: false }
+      }),
+      'selectComponent #styleEditor',
+    )
+    ok('样式编辑器组件渲染(15 套模板)', comp.ok === true && comp.presets === 15, comp)
+    // 组件方法 → triggerEvent → 页面合并 → 自动重绘
+    await T(
+      mp.evaluate(() => {
+        getCurrentPages().slice(-1)[0].selectComponent('#styleEditor').onPreset({ currentTarget: { dataset: { id: 'green' } } })
+        return true
+      }),
+      'onPreset green',
+    )
+    await delay(400)
+    let d = (await cur()).d
+    ok('套用「翠绿」模板(色+圆角码点)', d.style.fgColor === '#059669' && d.style.dotType === 'rounded', { fg: d.style.fgColor, dot: d.style.dotType })
+    ok('模板生效自动重绘(hasCode)', d.hasCode === true)
+    await T(
+      mp.evaluate(() => {
+        const c = getCurrentPages().slice(-1)[0].selectComponent('#styleEditor')
+        c.setDot({ currentTarget: { dataset: { v: 'dots' } } })
+        c.setCornerSquare({ currentTarget: { dataset: { v: 'dot' } } })
+        c.setBg({ currentTarget: { dataset: { c: '#fdf2f8' } } })
+        return true
+      }),
+      'setDot/setCornerSquare/setBg',
+    )
+    await delay(400)
+    d = (await cur()).d
+    ok('码点=圆点 定位框=圆形', d.style.dotType === 'dots' && d.style.cornerSquareType === 'dot', { dot: d.style.dotType, corner: d.style.cornerSquareType })
+    ok('自定义背景色生效', d.style.bgColor === '#fdf2f8', d.style.bgColor)
+    ok('圆点+圆定位重绘成功(hasCode)', d.hasCode === true)
+  })
+
   await step('T4 扫码与历史页', async () => {
     console.log('【T4 扫码与历史页】')
     await reLaunch('/pages/scan/scan')
