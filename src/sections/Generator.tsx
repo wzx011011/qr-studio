@@ -2,7 +2,7 @@ import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import {
   Type, Link2, Wifi, ContactRound, Phone, MessageSquare, Mail, FileText,
   Download, Copy, Trash2, History, RotateCcw, Save, LogIn, ClipboardList, Newspaper, Palette,
-  ListTree, Image as ImageIcon, Film, CircleDashed, MessageCircle,
+  ListTree, Image as ImageIcon, Film, CircleDashed, MessageCircle, X, QrCode,
 } from 'lucide-react'
 import { toast } from 'sonner'
 import { Link, useNavigate } from 'react-router'
@@ -103,6 +103,8 @@ export default function Generator() {
   const [taskFreq, setTaskFreq] = useState<'daily' | 'weekly' | ''>('')
   const [savedShareCode, setSavedShareCode] = useState<string | null>(null)
   const [fileMetas, setFileMetas] = useState<{ fileUrl: string; fileName: string; fileSize: number }[]>([])
+  // 文件列表在上次生成后又有增删, 提示用户需重新生成
+  const [fileDirty, setFileDirty] = useState(false)
   const [saving, setSaving] = useState(false)
 
   const previewRef = useRef<HTMLDivElement>(null)
@@ -193,6 +195,7 @@ export default function Generator() {
       setEditingId(null)
       setSavedShareCode(null)
       setFileMetas([])
+      setFileDirty(false)
     }
     setPageBlocks([])
     setPageStyle({})
@@ -325,11 +328,13 @@ export default function Generator() {
     setEditingId(null)
     setSavedShareCode(null)
     setFileMetas([])
+    setFileDirty(false)
     toast.success(`已套用模板「${t.name}」, 可继续修改`)
   }
 
   // file 类型:上传文件 → 自动创建/更新活码
   // file 类型: 多文件上传 → 合并成一个活码(扫码看文件列表)
+  // file 类型: 上传只进暂存列表(可继续增删), 点「生成二维码」才以当前列表建码/更新
   const handleFileUpload = async (files: File[]) => {
     if (!user) {
       toast.error('文件活码需要登录，请先登录')
@@ -343,31 +348,60 @@ export default function Generator() {
         const up = await uploadFile(f)
         metas.push({ fileUrl: up.fileUrl, fileName: up.fileName, fileSize: up.fileSize })
       }
-      // 多次选择是追加语义:与已上传列表合并(同名同大小视为重复),总数上限 20
+      // 多次选择是追加语义:与已有列表合并(同名同大小视为重复),总数上限 20
       const merged = [...fileMetas, ...metas]
         .filter((m, i, arr) => arr.findIndex((x) => x.fileName === m.fileName && x.fileSize === m.fileSize) === i)
         .slice(0, 20)
-      const fileContent = { files: merged.map((m) => ({ url: m.fileUrl, name: m.fileName, size: m.fileSize })) }
+      setFileMetas(merged)
+      setFileDirty(true)
+      toast.success(`已添加 ${merged.length - fileMetas.length} 个文件`)
+    } catch (e) {
+      toast.error(e instanceof ApiError ? e.message : '上传失败')
+    } finally {
+      setSaving(false)
+    }
+  }
+
+  const removeFileMeta = (idx: number) => {
+    setFileMetas((list) => list.filter((_, i) => i !== idx))
+    setFileDirty(true)
+  }
+
+  // 以当前暂存列表生成/更新文件活码——用户调整完成的最终组合
+  const generateFileCode = async () => {
+    if (!user) {
+      toast.error('文件活码需要登录，请先登录')
+      return
+    }
+    if (!fileMetas.length) {
+      toast.error('请先上传文件')
+      return
+    }
+    try {
+      setSaving(true)
+      const fileContent = {
+        files: fileMetas.map((m) => ({ url: m.fileUrl, name: m.fileName, size: m.fileSize })),
+      }
       let shareCode: string
       if (editingId) {
         const { code } = await updateCode(editingId, {
-          type: 'file', fileUrl: merged[0].fileUrl, fileName: merged[0].fileName, fileSize: merged[0].fileSize,
+          type: 'file', fileUrl: fileMetas[0].fileUrl, fileName: fileMetas[0].fileName, fileSize: fileMetas[0].fileSize,
           content: fileContent as unknown as ContentState, ...advancedFields(),
         })
         shareCode = code.shareCode
       } else {
         const { code } = await createCode({
-          type: 'file', fileUrl: merged[0].fileUrl, fileName: merged[0].fileName, fileSize: merged[0].fileSize,
+          type: 'file', fileUrl: fileMetas[0].fileUrl, fileName: fileMetas[0].fileName, fileSize: fileMetas[0].fileSize,
           content: fileContent as unknown as ContentState, style, ...advancedFields(),
         })
         setEditingId(code.id)
         shareCode = code.shareCode
       }
       setSavedShareCode(shareCode)
-      setFileMetas(merged)
-      toast.success(`已上传 ${metas.length} 个文件，当前共 ${merged.length} 个`)
+      setFileDirty(false)
+      toast.success(editingId ? '二维码已更新' : '二维码已生成')
     } catch (e) {
-      toast.error(e instanceof ApiError ? e.message : '上传失败')
+      toast.error(e instanceof ApiError ? e.message : '生成失败')
     } finally {
       setSaving(false)
     }
@@ -461,6 +495,7 @@ export default function Generator() {
     setEditingId(null)
     setSavedShareCode(null)
     setFileMetas([])
+    setFileDirty(false)
     toast.success('已恢复该历史记录的内容与样式')
   }
 
@@ -641,20 +676,45 @@ export default function Generator() {
                 onFiles={handleFileUpload}
                 multiple
                 disabled={saving}
-                title={saving ? '上传中…' : '点击选择或拖拽文件到这里(可多选)'}
-                hint="支持任意格式,可一次多选、也可分多次添加合并成一个码,单文件 ≤ 50MB。"
+                title={saving ? '上传中…' : '点击选择或拖拽文件到这里(可多选、可分次添加)'}
+                hint="上传后可删除或继续添加，点「生成二维码」把当前列表合并成一个码，单文件 ≤ 50MB。"
               />
             )}
             {fileMetas.length > 0 && (
               <div className="space-y-2 rounded-lg border p-3 text-sm">
-                <p className="text-xs text-muted-foreground">已上传 {fileMetas.length} 个文件:</p>
+                <p className="text-xs text-muted-foreground">
+                  文件列表（{fileMetas.length} 个，可删除后重新生成）:
+                </p>
                 {fileMetas.map((m, i) => (
                   <div key={i} className="flex items-center justify-between gap-2">
                     <p className="min-w-0 truncate font-medium">{m.fileName}</p>
-                    <span className="shrink-0 text-xs text-muted-foreground">{formatFileSize(m.fileSize)}</span>
+                    <div className="flex shrink-0 items-center gap-1">
+                      <span className="text-xs text-muted-foreground">{formatFileSize(m.fileSize)}</span>
+                      <Button
+                        variant="ghost"
+                        size="icon"
+                        className="h-7 w-7 text-muted-foreground hover:text-red-600"
+                        onClick={() => removeFileMeta(i)}
+                        disabled={saving}
+                        aria-label="删除文件"
+                      >
+                        <X className="h-4 w-4" />
+                      </Button>
+                    </div>
                   </div>
                 ))}
-                {savedShareCode && (
+                <Button
+                  className="w-full bg-emerald-600 hover:bg-emerald-700"
+                  onClick={generateFileCode}
+                  disabled={saving}
+                >
+                  <QrCode className="mr-2 h-4 w-4" />
+                  {editingId ? '更新二维码' : '生成二维码'}
+                </Button>
+                {savedShareCode && fileDirty && (
+                  <p className="text-xs text-amber-600">列表已修改，二维码仍是上次的——点上方按钮生效</p>
+                )}
+                {savedShareCode && !fileDirty && (
                   <p className="truncate text-xs text-emerald-600">{getShareUrl(savedShareCode)}</p>
                 )}
               </div>
