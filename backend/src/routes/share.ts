@@ -357,9 +357,17 @@ export const shareRoutes: FastifyPluginAsync = async (app) => {
     if (!question || !question.trim()) return reply.code(400).send({ error: '请输入问题' })
 
     const row = db
-      .prepare('SELECT title, type, content FROM qr_codes WHERE shareCode = ? AND deletedAt IS NULL')
-      .get(req.params.code) as { title: string | null; type: string; content: string | null } | undefined
+      .prepare(
+        `SELECT q.title, q.type, q.content, u.plan FROM qr_codes q
+         JOIN users u ON u.id = q.ownerUserId
+         WHERE q.shareCode = ? AND q.deletedAt IS NULL`,
+      )
+      .get(req.params.code) as { title: string | null; type: string; content: string | null; plan: string } | undefined
     if (!row) return reply.code(404).send({ error: '码不存在' })
+    // AI 解读为付费功能(码主 plan 决定)
+    if (row.plan === 'free') {
+      return reply.code(403).send({ error: 'AI 问答为付费版功能,码主升级后可用' })
+    }
 
     try {
       const answer = await aiChat(
@@ -385,9 +393,17 @@ export const shareRoutes: FastifyPluginAsync = async (app) => {
     if (!rateLimit(`fill:${req.ip}`)) return reply.code(429).send({ error: '操作太频繁,请稍后再试' })
     const { hint } = (req.body ?? {}) as { hint?: string }
     const row = db
-      .prepare('SELECT title, content FROM qr_codes WHERE shareCode = ? AND deletedAt IS NULL')
-      .get(req.params.code) as { title: string | null; content: string | null } | undefined
+      .prepare(
+        `SELECT q.title, q.content, u.plan FROM qr_codes q
+         JOIN users u ON u.id = q.ownerUserId
+         WHERE q.shareCode = ? AND q.deletedAt IS NULL`,
+      )
+      .get(req.params.code) as { title: string | null; content: string | null; plan: string } | undefined
     if (!row) return reply.code(404).send({ error: '码不存在' })
+    // AI 帮填为付费功能(码主 plan 决定)
+    if (row.plan === 'free') {
+      return reply.code(403).send({ error: 'AI 帮填为付费版功能,码主升级后可用' })
+    }
     const fields = row.content
       ? ((JSON.parse(row.content).fields ?? []) as { id: string; label: string; type: string; options?: string[] }[])
       : []

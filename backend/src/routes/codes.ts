@@ -281,8 +281,15 @@ export const codesRoutes: FastifyPluginAsync = async (app) => {
     if (!accessInfo(req.params.id, req.user.sub)) return reply.code(404).send({ error: '不存在' })
 
     const { from, to } = (req.query ?? {}) as { from?: string; to?: string }
-    const toTs = to ? Math.floor(new Date(`${to}T23:59:59`).getTime() / 1000) : Math.floor(Date.now() / 1000)
-    const fromTs = from ? Math.floor(new Date(`${from}T00:00:00`).getTime() / 1000) : toTs - 30 * 86400
+    let toTs = to ? Math.floor(new Date(`${to}T23:59:59`).getTime() / 1000) : Math.floor(Date.now() / 1000)
+    let fromTs = from ? Math.floor(new Date(`${from}T00:00:00`).getTime() / 1000) : toTs - 30 * 86400
+    // 免费版仅可导出最近 180 天(对标草料)
+    const me = db.prepare('SELECT plan FROM users WHERE id = ?').get(req.user.sub) as { plan: string } | undefined
+    if ((me?.plan ?? 'free') === 'free') {
+      const floorTs = Math.floor(Date.now() / 1000) - 180 * 86400
+      if (fromTs < floorTs) fromTs = floorTs
+      if (toTs < fromTs) toTs = fromTs
+    }
     const range = 'codeId = ? AND createdAt >= ? AND createdAt <= ?'
 
     const daily = db
@@ -340,8 +347,15 @@ export const codesRoutes: FastifyPluginAsync = async (app) => {
   app.get<{ Params: { id: string } }>('/:id/scans/export', { onRequest: [app.authenticate] }, async (req, reply) => {
     if (!accessInfo(req.params.id, req.user.sub)) return reply.code(404).send({ error: '不存在' })
     const { from, to } = (req.query ?? {}) as { from?: string; to?: string }
-    const toTs = to ? Math.floor(new Date(`${to}T23:59:59`).getTime() / 1000) : Math.floor(Date.now() / 1000)
-    const fromTs = from ? Math.floor(new Date(`${from}T00:00:00`).getTime() / 1000) : toTs - 30 * 86400
+    let toTs = to ? Math.floor(new Date(`${to}T23:59:59`).getTime() / 1000) : Math.floor(Date.now() / 1000)
+    let fromTs = from ? Math.floor(new Date(`${from}T00:00:00`).getTime() / 1000) : toTs - 30 * 86400
+    // 免费版仅可导出最近 180 天(对标草料)
+    const me = db.prepare('SELECT plan FROM users WHERE id = ?').get(req.user.sub) as { plan: string } | undefined
+    if ((me?.plan ?? 'free') === 'free') {
+      const floorTs = Math.floor(Date.now() / 1000) - 180 * 86400
+      if (fromTs < floorTs) fromTs = floorTs
+      if (toTs < fromTs) toTs = fromTs
+    }
     const rows = db
       .prepare(
         `SELECT createdAt, ip, city, ua FROM scans

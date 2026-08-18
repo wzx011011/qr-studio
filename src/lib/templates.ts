@@ -145,4 +145,20 @@ export const INDUSTRY_TEMPLATES: IndustryTemplate[] = [
     ],
     style: { fgColor: '#1d4ed8', dotType: 'dots' },
   },
+  {
+    id: 'wechat-group',
+    name: '微信群活码',
+    desc: '上传群二维码图,过期换图码不变',
+    icon: '👥',
+    type: 'image',
+    style: { fgColor: '#07c160', dotType: 'rounded', cornerSquareType: 'extra-rounded', cornerDotType: 'dot' },
+  },
+  {
+    id: 'url-hub',
+    name: '网址聚合导航',
+    desc: '一个码汇总官网/商城/公众号',
+    icon: '🧭',
+    type: 'directory',
+    style: { fgColor: '#0f766e', dotType: 'classy', cornerSquareType: 'extra-rounded', cornerDotType: 'dot' },
+  },
 ]
