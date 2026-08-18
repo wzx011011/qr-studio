@@ -343,25 +343,29 @@ export default function Generator() {
         const up = await uploadFile(f)
         metas.push({ fileUrl: up.fileUrl, fileName: up.fileName, fileSize: up.fileSize })
       }
-      const fileContent = { files: metas.map((m) => ({ url: m.fileUrl, name: m.fileName, size: m.fileSize })) }
+      // 多次选择是追加语义:与已上传列表合并(同名同大小视为重复),总数上限 20
+      const merged = [...fileMetas, ...metas]
+        .filter((m, i, arr) => arr.findIndex((x) => x.fileName === m.fileName && x.fileSize === m.fileSize) === i)
+        .slice(0, 20)
+      const fileContent = { files: merged.map((m) => ({ url: m.fileUrl, name: m.fileName, size: m.fileSize })) }
       let shareCode: string
       if (editingId) {
         const { code } = await updateCode(editingId, {
-          type: 'file', fileUrl: metas[0].fileUrl, fileName: metas[0].fileName, fileSize: metas[0].fileSize,
+          type: 'file', fileUrl: merged[0].fileUrl, fileName: merged[0].fileName, fileSize: merged[0].fileSize,
           content: fileContent as unknown as ContentState, ...advancedFields(),
         })
         shareCode = code.shareCode
       } else {
         const { code } = await createCode({
-          type: 'file', fileUrl: metas[0].fileUrl, fileName: metas[0].fileName, fileSize: metas[0].fileSize,
+          type: 'file', fileUrl: merged[0].fileUrl, fileName: merged[0].fileName, fileSize: merged[0].fileSize,
           content: fileContent as unknown as ContentState, style, ...advancedFields(),
         })
         setEditingId(code.id)
         shareCode = code.shareCode
       }
       setSavedShareCode(shareCode)
-      setFileMetas(metas)
-      toast.success(`${metas.length} 个文件已上传，二维码已生成`)
+      setFileMetas(merged)
+      toast.success(`已上传 ${metas.length} 个文件，当前共 ${merged.length} 个`)
     } catch (e) {
       toast.error(e instanceof ApiError ? e.message : '上传失败')
     } finally {
@@ -638,7 +642,7 @@ export default function Generator() {
                 multiple
                 disabled={saving}
                 title={saving ? '上传中…' : '点击选择或拖拽文件到这里(可多选)'}
-                hint="支持任意格式,可一次选多个文件合并成一个码,单文件 ≤ 50MB。"
+                hint="支持任意格式,可一次多选、也可分多次添加合并成一个码,单文件 ≤ 50MB。"
               />
             )}
             {fileMetas.length > 0 && (

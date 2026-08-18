@@ -577,13 +577,19 @@ Page({
     })
   },
 
+  // 多次选择是追加语义:与已有列表合并(同名同大小去重),总共上限 20
+  appendFiles(items) {
+    const merged = [...(this.data.fileMetas || []), ...items]
+      .filter((m, i, arr) => arr.findIndex((x) => x.fileName === m.fileName && x.fileSize === m.fileSize) === i)
+      .slice(0, 20)
+    this.setData({ fileMetas: merged })
+  },
+
   pickFromChat() {
     wx.chooseMessageFile({
       count: 9,
       success: (res) => {
-        this.setData({
-          fileMetas: res.tempFiles.map((f) => ({ path: f.path, fileName: f.name, fileSize: f.size, sizeText: fmtSize(f.size) })),
-        })
+        this.appendFiles(res.tempFiles.map((f) => ({ path: f.path, fileName: f.name, fileSize: f.size, sizeText: fmtSize(f.size) })))
       },
     })
   },
@@ -596,14 +602,12 @@ Page({
         const d = new Date()
         const p = (n) => (n < 10 ? '0' + n : n)
         const stamp = '' + (d.getMonth() + 1) + p(d.getDate()) + '_' + p(d.getHours()) + p(d.getMinutes())
-        this.setData({
-          fileMetas: res.tempFiles.map((f, i) => {
-            const isVideo = f.fileType === 'video'
-            const name =
-              (isVideo ? '相册视频_' : '相册图片_') + stamp + '_' + (i + 1) + (isVideo ? '.mp4' : '.jpg')
-            return { path: f.tempFilePath, fileName: name, fileSize: f.size, sizeText: fmtSize(f.size) }
-          }),
-        })
+        this.appendFiles(res.tempFiles.map((f, i) => {
+          const isVideo = f.fileType === 'video'
+          const name =
+            (isVideo ? '相册视频_' : '相册图片_') + stamp + '_' + (i + 1) + (isVideo ? '.mp4' : '.jpg')
+          return { path: f.tempFilePath, fileName: name, fileSize: f.size, sizeText: fmtSize(f.size) }
+        }))
       },
     })
   },
