@@ -1,5 +1,5 @@
 import { useEffect, useMemo, useState } from 'react'
-import { Download, Search } from 'lucide-react'
+import { Download, Printer, Search } from 'lucide-react'
 import { toast } from 'sonner'
 import { getRecords, exportRecordsCsv, redeemRecord, type FormRecord } from '@/api/codes'
 import type { FormField } from '@/types/qr'
@@ -73,10 +73,58 @@ export default function RecordsDialog({
     }
   }
 
-  const renderValue = (v: unknown) => {
-    const s = String(v)
-    if (s.startsWith('data:image')) return '[签名]'
+  const renderValue = (v: unknown, ft?: string) => {
+    const s = fmtValue(v, ft)
     return s.slice(0, 200) + (s.length > 200 ? '…' : '')
+  }
+
+  /** 打印(汇总表格或单条详情),免依赖 print CSS 方案 */
+  const dataFields = useMemo(() => fields.filter((f) => f.type !== 'heading'), [fields])
+
+  const printHtml = (html: string, title: string) => {
+    const w = window.open('', '_blank')
+    if (!w) {
+      toast.error('请允许弹窗后重试')
+      return
+    }
+    w.document.write(
+      `<html><head><title>${escapeHtml(title)}</title><style>@page{size:A4;margin:12mm}body{font-family:sans-serif;font-size:12px;color:#111}table{border-collapse:collapse;width:100%;margin-top:8px}th,td{border:1px solid #bbb;padding:5px 6px;text-align:left;vertical-align:top;word-break:break-all}th{background:#f2f4f6}.meta{color:#666;font-size:11px}.detail{width:100%}.detail td{border:none;padding:3px 6px}.detail td.k{width:110px;color:#555;background:#f7f7f7;border:1px solid #ddd}.num{font-weight:700}.rec{page-break-inside:avoid;border:1px solid #ccc;padding:8px;margin-top:8px}</style></head><body>${html}<script>window.onload=function(){window.print()}<\/script></body></html>`,
+    )
+    w.document.close()
+  }
+
+  const printSummary = () => {
+    const head = ['序号', '时间', ...dataFields.map((f) => f.label), '核销']
+      .map((h) => `<th>${escapeHtml(h)}</th>`)
+      .join('')
+    const rows = filtered
+      .map((r) => {
+        const tds = [
+          `<td class="num">${r.serial ?? ''}</td>`,
+          `<td>${escapeHtml(new Date(r.createdAt * 1000).toLocaleString())}</td>`,
+          ...dataFields.map((f) => `<td>${escapeHtml(fmtValue(r.data[f.id], f.type))}</td>`),
+          `<td>${r.redeemed ? '已核销' : ''}</td>`,
+        ].join('')
+        return `<tr>${tds}</tr>`
+      })
+      .join('')
+    printHtml(
+      `<h3>提交记录汇总(${filtered.length} 条)</h3><p class="meta">打印时间 ${new Date().toLocaleString()}</p><table><thead><tr>${head}</tr></thead><tbody>${rows}</tbody></table>`,
+      '提交记录汇总',
+    )
+  }
+
+  const printOne = (r: FormRecord) => {
+    const rows = Object.entries(r.data)
+      .map(
+        ([k, v]) =>
+          `<tr><td class="k">${escapeHtml(labelOf(k))}</td><td>${escapeHtml(fmtValue(v, fields.find((f) => f.id === k)?.type))}</td></tr>`,
+      )
+      .join('')
+    printHtml(
+      `<h3>提交记录 #${r.serial ?? ''}</h3><p class="meta">${new Date(r.createdAt * 1000).toLocaleString()} · ${r.redeemed ? '已核销' : '未核销'}</p><table class="detail">${rows}</table>`,
+      `提交记录 ${r.serial ?? ''}`,
+    )
   }
 
   return (
@@ -85,9 +133,14 @@ export default function RecordsDialog({
         <DialogHeader className="flex-row items-center justify-between space-y-0">
           <DialogTitle>提交记录({stats.total})</DialogTitle>
           {records.length > 0 && (
-            <Button size="sm" variant="outline" onClick={onExport}>
-              <Download className="mr-1 h-3.5 w-3.5" /> 导出 CSV
-            </Button>
+            <div className="flex items-center gap-2">
+              <Button size="sm" variant="outline" onClick={printSummary}>
+                <Printer className="mr-1 h-3.5 w-3.5" /> 打印
+              </Button>
+              <Button size="sm" variant="outline" onClick={onExport}>
+                <Download className="mr-1 h-3.5 w-3.5" /> 导出 CSV
+              </Button>
+            </div>
           )}
         </DialogHeader>
 
@@ -152,6 +205,14 @@ export default function RecordsDialog({
                         核销
                       </Button>
                     )}
+                    <Button
+                      size="sm" variant="ghost"
+                      className="h-6 w-6 p-0 text-muted-foreground"
+                      aria-label="打印本条"
+                      onClick={() => printOne(r)}
+                    >
+                      <Printer className="h-3.5 w-3.5" />
+                    </Button>
                   </div>
                   <dl className="space-y-0.5">
                     {Object.entries(r.data).map(([k, v]) => {
@@ -165,7 +226,7 @@ export default function RecordsDialog({
                             {isPhoto ? (
                               <img src={s} alt="" className="max-h-32 rounded-lg border" />
                             ) : (
-                              renderValue(v)
+                              renderValue(v, ft)
                             )}
                           </dd>
                         </div>
@@ -183,4 +244,25 @@ export default function RecordsDialog({
       </DialogContent>
     </Dialog>
   )
+}
+
+/** 按字段类型格式化值(展示与打印共用): 评分→星, checklist→全部正常/异常项, 图片→[照片] */
+function fmtValue(v: unknown, ft?: string): string {
+  const s = String(v ?? '')
+  if (s.startsWith('data:image')) return ft === 'signature' ? '[签名]' : '[照片]'
+  if (ft === 'rating') return (s && '★'.repeat(Number(s) || 0)) || s
+  if (ft === 'checklist' && s.startsWith('{')) {
+    try {
+      const o = JSON.parse(s) as Record<string, string>
+      const bad = Object.entries(o).filter(([, val]) => val !== '是')
+      return bad.length ? `异常(${bad.length}): ${bad.map(([k]) => k).join('、')}` : '全部正常'
+    } catch {
+      return s
+    }
+  }
+  return s
+}
+
+function escapeHtml(s: string) {
+  return s.replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' })[c] ?? c)
 }

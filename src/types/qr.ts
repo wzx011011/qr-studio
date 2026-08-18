@@ -157,6 +157,7 @@ export interface StylePreset {
 export type FormFieldType =
   | 'text' | 'textarea' | 'number' | 'radio' | 'checkbox'
   | 'select' | 'date' | 'image' | 'file' | 'signature' | 'location'
+  | 'phone' | 'idcard' | 'rating' | 'checklist' | 'heading' | 'region'
 
 export interface FormField {
   id: string
@@ -169,6 +170,8 @@ export interface FormField {
   watermark?: boolean
   /** 图片字段: AI 内容审核(需配置 AI_API_KEY, 默认关) */
   aiReview?: boolean
+  /** 显隐规则: 当指定的单选/下拉字段选中 option 时本字段才显示 */
+  visibleWhen?: { field: string; option: string }
 }
 
 /** 表单填写规则(后端 submit 校验) */
@@ -182,6 +185,12 @@ export interface FormSettings {
   endAt?: number
   /** 落地页展示最近提交: 'off' | 'summary' | 'detail' */
   publicRecords?: 'off' | 'summary' | 'detail'
+  /** 提交成功提示文案(默认"提交成功，感谢您的填写") */
+  afterSubmitText?: string
+  /** 提交成功后跳转: 活码 shareCode 或 https:// 链接 */
+  afterSubmitLink?: string
+  /** 连续收表: 提交后自动清空表单继续收下一位(适合现场登记) */
+  continuous?: boolean
 }
 
 /** 表单码的内容定义(存入 qr_codes.content) */

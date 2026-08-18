@@ -353,18 +353,44 @@ export const codesRoutes: FastifyPluginAsync = async (app) => {
       .prepare('SELECT content FROM qr_codes WHERE id = ?')
       .get(req.params.id) as unknown as { content: string | null } | undefined
     if (!code) return reply.code(404).send({ error: '不存在' })
-    const fields = code.content ? ((JSON.parse(code.content).fields ?? []) as { id: string; label: string }[]) : []
+    const fields = code.content
+      ? ((JSON.parse(code.content).fields ?? []) as { id: string; label: string; type?: string }[])
+      : []
+    const dataFields = fields.filter((f) => f.type !== 'heading')
     const rows = db
-      .prepare('SELECT data FROM form_records WHERE codeId = ? ORDER BY createdAt')
-      .all(req.params.id) as { data: string }[]
+      .prepare(
+        'SELECT serial, data, redeemed, createdAt FROM form_records WHERE codeId = ? ORDER BY createdAt',
+      )
+      .all(req.params.id) as { serial: number | null; data: string; redeemed: number; createdAt: number }[]
     const esc = (v: unknown) => {
       const s = v == null ? '' : String(v)
       return /[",\n]/.test(s) ? `"${s.replace(/"/g, '""')}"` : s
     }
-    const header = fields.map((f) => esc(f.label)).join(',')
+    // 按字段类型格式化值: 评分→星, checklist→异常项清单, 图片/签名→占位
+    const fmt = (v: unknown, ft?: string): string => {
+      let s = v == null ? '' : String(v)
+      if (s.startsWith('data:image')) return ft === 'signature' ? '[签名]' : '[照片]'
+      if (ft === 'rating' && s) s = '★'.repeat(Number(s) || 0)
+      if (ft === 'checklist' && s.startsWith('{')) {
+        try {
+          const o = JSON.parse(s) as Record<string, string>
+          const bad = Object.entries(o).filter(([, x]) => x !== '是')
+          s = bad.length ? `异常: ${bad.map(([k]) => k).join('、')}` : '全部正常'
+        } catch {
+          /* 保留原文 */
+        }
+      }
+      return s
+    }
+    const header = ['序号', '时间', ...dataFields.map((f) => esc(f.label)), '核销'].join(',')
     const lines = rows.map((r) => {
       const d = JSON.parse(r.data) as Record<string, unknown>
-      return fields.map((f) => esc(d[f.id])).join(',')
+      return [
+        r.serial ?? '',
+        new Date(r.createdAt * 1000).toLocaleString('zh-CN', { hour12: false }),
+        ...dataFields.map((f) => esc(fmt(d[f.id], f.type))),
+        r.redeemed ? '已核销' : '',
+      ].join(',')
     })
     reply.header('Content-Type', 'text/csv; charset=utf-8')
     reply.header('Content-Disposition', `attachment; filename="records-${req.params.id}.csv"`)

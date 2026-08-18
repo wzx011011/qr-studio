@@ -147,14 +147,31 @@ export const shareRoutes: FastifyPluginAsync = async (app) => {
     const data = req.body as Record<string, unknown>
     if (!data || typeof data !== 'object') return reply.code(400).send({ error: '提交数据无效' })
 
-    // 必填校验(与前端一致,防绕过)
+    // 必填/格式校验 + 显隐规则剥离(与前端一致,防绕过)
     const fields = row.content
       ? ((JSON.parse(row.content).fields ?? []) as {
           id: string; label: string; required?: boolean; type?: string; aiReview?: boolean
+          visibleWhen?: { field: string; option: string }
         }[])
       : []
+    const isVisible = (f: (typeof fields)[number]) =>
+      !f.visibleWhen || data[f.visibleWhen.field] === f.visibleWhen.option
     for (const f of fields) {
-      if (f.required && !data[f.id]) return reply.code(400).send({ error: `「${f.label}」为必填项` })
+      if (f.type === 'heading' || !isVisible(f)) continue
+      const v = data[f.id]
+      if (f.required && !v) return reply.code(400).send({ error: `「${f.label}」为必填项` })
+      if (typeof v === 'string' && v) {
+        if (f.type === 'phone' && !/^1[3-9]\d{9}$/.test(v)) {
+          return reply.code(400).send({ error: `「${f.label}」手机号格式不正确` })
+        }
+        if (f.type === 'idcard' && !isValidIdCard(v)) {
+          return reply.code(400).send({ error: `「${f.label}」身份证号校验未通过` })
+        }
+      }
+    }
+    // 隐藏字段的值不落库; heading 无值
+    for (const f of fields) {
+      if (f.type === 'heading' || !isVisible(f)) delete data[f.id]
     }
 
     // AI 图片审核: 字段开启 aiReview + AI 已配置 + 值为图片 dataURL → 视觉模型判断
@@ -295,7 +312,7 @@ export const shareRoutes: FastifyPluginAsync = async (app) => {
     }
     const detail = settings.publicRecords === 'detail'
     const fields = row.content
-      ? ((JSON.parse(row.content).fields ?? []) as { id: string; label: string }[])
+      ? ((JSON.parse(row.content).fields ?? []) as { id: string; label: string; type?: string }[])
       : []
     const rows = db
       .prepare(
@@ -307,7 +324,25 @@ export const shareRoutes: FastifyPluginAsync = async (app) => {
       records: rows.map((r) => {
         const d = JSON.parse(r.data) as Record<string, unknown>
         const summary = detail
-          ? fields.slice(0, 3).map((f) => `${f.label}: ${String(d[f.id] ?? '').slice(0, 30)}`).join(' · ')
+          ? fields
+              .filter((f) => f.type !== 'heading')
+              .slice(0, 3)
+              .map((f) => {
+                let s = String(d[f.id] ?? '')
+                if (f.type === 'rating' && s) s = '★'.repeat(Number(s) || 0)
+                if (f.type === 'checklist' && s.startsWith('{')) {
+                  try {
+                    const o = JSON.parse(s) as Record<string, string>
+                    const bad = Object.entries(o).filter(([, x]) => x !== '是')
+                    s = bad.length ? `异常${bad.length}项` : '全部正常'
+                  } catch {
+                    /* 保留原文 */
+                  }
+                }
+                if (s.startsWith('data:image')) s = '[照片]'
+                return `${f.label}: ${s.slice(0, 30)}`
+              })
+              .join(' · ')
           : ''
         return { serial: r.serial, createdAt: r.createdAt, summary }
       }),
@@ -386,4 +421,14 @@ export const shareRoutes: FastifyPluginAsync = async (app) => {
 
 function escapeHtml(s: string) {
   return s.replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' })[c] ?? c)
+}
+
+/** 身份证 18 位校验码(GB 11643) */
+function isValidIdCard(v: string): boolean {
+  if (!/^\d{17}[\dX]$/.test(v)) return false
+  const W = [7, 9, 10, 5, 8, 4, 2, 1, 6, 3, 7, 9, 10, 5, 8, 4, 2]
+  const codes = '10X98765432'
+  let sum = 0
+  for (let i = 0; i < 17; i++) sum += Number(v[i]) * W[i]
+  return codes[sum % 11] === v[17]
 }

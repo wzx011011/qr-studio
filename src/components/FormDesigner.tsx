@@ -10,14 +10,23 @@ const FIELD_TYPES: { value: FormFieldType; label: string }[] = [
   { value: 'text', label: '单行文本' },
   { value: 'textarea', label: '多行文本' },
   { value: 'number', label: '数字' },
+  { value: 'phone', label: '手机号' },
+  { value: 'idcard', label: '身份证' },
   { value: 'radio', label: '单选' },
   { value: 'checkbox', label: '多选' },
   { value: 'select', label: '下拉' },
+  { value: 'region', label: '省市区' },
   { value: 'date', label: '日期' },
+  { value: 'rating', label: '评分' },
+  { value: 'checklist', label: '检查项' },
   { value: 'location', label: '定位' },
   { value: 'image', label: '拍照' },
   { value: 'signature', label: '手写签名' },
+  { value: 'heading', label: '分组标题' },
 ]
+
+/** 可作为显隐规则条件的字段类型(值可枚举) */
+const CONDITION_TYPES: FormFieldType[] = ['radio', 'select']
 
 const genId = () => 'f' + Math.random().toString(36).slice(2, 9)
 
@@ -30,6 +39,8 @@ export default function FormDesigner({
 }) {
   const fields = value.fields ?? []
   const update = (next: FormField[]) => onChange({ fields: next, settings: value.settings })
+  // 可作显隐条件的字段(单选/下拉)
+  const conditionFields = fields.filter((f) => CONDITION_TYPES.includes(f.type) && (f.options ?? []).length > 0)
 
   const setSettings = (p: Partial<NonNullable<FormDefinition['settings']>>) =>
     onChange({ fields: value.fields, settings: { ...value.settings, ...p } })
@@ -103,11 +114,64 @@ export default function FormDesigner({
               className="text-sm"
             />
           )}
-          <div className="flex items-center gap-4">
-            <div className="flex items-center gap-2">
-              <Switch id={`req-${f.id}`} checked={!!f.required} onCheckedChange={(v) => patch(f.id, { required: v })} />
-              <Label htmlFor={`req-${f.id}`} className="cursor-pointer text-sm font-normal">必填</Label>
+          {f.type === 'checklist' && (
+            <Input
+              value={(f.options ?? []).join(', ')}
+              onChange={(e) => patch(f.id, { options: e.target.value.split(',').map((s) => s.trim()).filter(Boolean) })}
+              placeholder="检查项,用英文逗号分隔(如:门锁完好, 灭火器在位, 通道畅通)"
+              className="text-sm"
+            />
+          )}
+          {f.type === 'heading' && (
+            <Input
+              value={f.placeholder ?? ''}
+              onChange={(e) => patch(f.id, { placeholder: e.target.value })}
+              placeholder="分组说明文字(可选)"
+              className="h-8 text-sm"
+            />
+          )}
+          {/* 显隐规则: 仅单选/下拉字段可作条件 */}
+          {f.type !== 'heading' && conditionFields.length > 0 && (
+            <div className="flex flex-wrap items-center gap-2 rounded-md bg-muted/40 px-2 py-1.5">
+              <span className="text-xs text-muted-foreground">显示条件:</span>
+              <Select
+                value={f.visibleWhen?.field ?? 'always'}
+                onValueChange={(v) => {
+                  if (v === 'always') return patch(f.id, { visibleWhen: undefined })
+                  const cond = fields.find((x) => x.id === v)
+                  patch(f.id, { visibleWhen: { field: v, option: cond?.options?.[0] ?? '' } })
+                }}
+              >
+                <SelectTrigger className="h-7 w-36 text-xs"><SelectValue /></SelectTrigger>
+                <SelectContent>
+                  <SelectItem value="always">始终显示</SelectItem>
+                  {conditionFields.map((c) => (
+                    <SelectItem key={c.id} value={c.id}>当「{c.label}」为…</SelectItem>
+                  ))}
+                </SelectContent>
+              </Select>
+              {f.visibleWhen && (
+                <Select
+                  value={f.visibleWhen.option}
+                  onValueChange={(v) => patch(f.id, { visibleWhen: { ...f.visibleWhen!, option: v } })}
+                >
+                  <SelectTrigger className="h-7 w-28 text-xs"><SelectValue /></SelectTrigger>
+                  <SelectContent>
+                    {(fields.find((x) => x.id === f.visibleWhen?.field)?.options ?? []).map((o) => (
+                      <SelectItem key={o} value={o}>{o}</SelectItem>
+                    ))}
+                  </SelectContent>
+                </Select>
+              )}
             </div>
+          )}
+          <div className="flex items-center gap-4">
+            {f.type !== 'heading' && (
+              <div className="flex items-center gap-2">
+                <Switch id={`req-${f.id}`} checked={!!f.required} onCheckedChange={(v) => patch(f.id, { required: v })} />
+                <Label htmlFor={`req-${f.id}`} className="cursor-pointer text-sm font-normal">必填</Label>
+              </div>
+            )}
             {f.type === 'image' && (
               <>
                 <div className="flex items-center gap-2">
@@ -194,6 +258,35 @@ export default function FormDesigner({
             onCheckedChange={(v) => setSettings({ oncePerUser: v || undefined })}
           />
           <Label htmlFor="once-per-user" className="cursor-pointer text-sm font-normal">每人仅可提交一次(按网络防重复)</Label>
+        </div>
+        <div className="space-y-2 border-t pt-3">
+          <p className="text-xs font-medium text-muted-foreground">提交后行为</p>
+          <div className="space-y-1.5">
+            <Label className="text-xs">成功提示文案</Label>
+            <Input
+              placeholder='默认"提交成功，感谢您的填写"'
+              value={value.settings?.afterSubmitText ?? ''}
+              onChange={(e) => setSettings({ afterSubmitText: e.target.value || undefined })}
+              className="h-8"
+            />
+          </div>
+          <div className="space-y-1.5">
+            <Label className="text-xs">提交后跳转(活码码号或 https 链接,可选)</Label>
+            <Input
+              placeholder="如另一个活码的码号,或 https://example.com/thanks"
+              value={value.settings?.afterSubmitLink ?? ''}
+              onChange={(e) => setSettings({ afterSubmitLink: e.target.value || undefined })}
+              className="h-8"
+            />
+          </div>
+          <div className="flex items-center gap-2">
+            <Switch
+              id="continuous-mode"
+              checked={!!value.settings?.continuous}
+              onCheckedChange={(v) => setSettings({ continuous: v || undefined })}
+            />
+            <Label htmlFor="continuous-mode" className="cursor-pointer text-sm font-normal">连续收表(提交后自动清空,继续收下一位)</Label>
+          </div>
         </div>
       </div>
     </div>
