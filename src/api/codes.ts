@@ -189,3 +189,38 @@ export async function decodeImage(imageBase64: string) {
     body: JSON.stringify({ imageBase64 }),
   })
 }
+
+// ==== 批次管理(一物一码子码在线表格) ====
+
+export interface BatchInfo {
+  batchId: string
+  count: number
+  createdAt: number
+  name: string | null
+}
+
+export async function listBatches() {
+  return http<{ batches: BatchInfo[] }>('/api/codes/batches')
+}
+
+export interface BatchChildCode {
+  id: string
+  serialNo: number | null
+  shareCode: string
+  title: string | null
+  content: string
+}
+
+export async function getBatchCodes(batchId: string) {
+  return http<{ codes: BatchChildCode[] }>(`/api/codes/batches/${batchId}`)
+}
+
+export async function updateBatchCodes(
+  batchId: string,
+  updates: { id: string; title?: string; content?: string }[],
+) {
+  return http<{ ok: boolean; affected: number }>(`/api/codes/batches/${batchId}/update`, {
+    method: 'POST',
+    body: JSON.stringify({ updates }),
+  })
+}

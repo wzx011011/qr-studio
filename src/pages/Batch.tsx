@@ -3,6 +3,7 @@ import QRCodeStyling from 'qr-code-styling'
 import JSZip from 'jszip'
 import { jsPDF } from 'jspdf'
 import Papa from 'papaparse'
+import * as XLSX from 'xlsx'
 import { FileArchive, FileText, Printer, Upload, Save, LayoutDashboard, LogIn, Palette } from 'lucide-react'
 import { toast } from 'sonner'
 import { Link } from 'react-router'
@@ -18,7 +19,10 @@ import { Spinner } from '@/components/ui/spinner'
 import Header from '@/sections/Header'
 import Footer from '@/sections/Footer'
 import { useAuth } from '@/context/AuthContext'
-import { bulkCreateCodes, type BulkCreatedCode } from '@/api/codes'
+import {
+  bulkCreateCodes, listBatches, getBatchCodes, updateBatchCodes,
+  type BulkCreatedCode, type BatchInfo, type BatchChildCode,
+} from '@/api/codes'
 import { getShareUrl } from '@/lib/share'
 import { ApiError } from '@/lib/http'
 import { buildQrOptions } from '@/lib/qr-image'
@@ -73,6 +77,49 @@ export default function Batch() {
   const [busy, setBusy] = useState(false)
   const [generated, setGenerated] = useState<BulkCreatedCode[] | null>(null)
   const csvInputRef = useRef<HTMLInputElement | null>(null)
+  // Excel 列映射
+  const [sheetCols, setSheetCols] = useState<{ headers: string[]; rows: string[][] } | null>(null)
+  const [contentCol, setContentCol] = useState(0)
+  const [titleCol, setTitleCol] = useState(-1)
+  // 批次管理(子码在线表格)
+  const [batches, setBatches] = useState<BatchInfo[]>([])
+  const [curBatch, setCurBatch] = useState<string | null>(null)
+  const [children, setChildren] = useState<BatchChildCode[] | null>(null)
+  const [batchBusy, setBatchBusy] = useState(false)
+
+  useEffect(() => {
+    if (!user) return
+    listBatches()
+      .then(({ batches }) => setBatches(batches))
+      .catch(() => {})
+  }, [user])
+
+  const openBatch = async (batchId: string) => {
+    setBatchBusy(true)
+    try {
+      const { codes } = await getBatchCodes(batchId)
+      setChildren(codes)
+      setCurBatch(batchId)
+    } catch (e) {
+      toast.error(e instanceof ApiError ? e.message : '加载批次失败')
+    } finally {
+      setBatchBusy(false)
+    }
+  }
+
+  const saveBatch = async () => {
+    if (!children || !curBatch) return
+    setBatchBusy(true)
+    try {
+      const updates = children.map((c) => ({ id: c.id, title: c.title ?? '', content: c.content }))
+      const { affected } = await updateBatchCodes(curBatch, updates)
+      toast.success(`已保存 ${affected} 个子码(二维码图案不变)`)
+    } catch (e) {
+      toast.error(e instanceof ApiError ? e.message : '保存失败')
+    } finally {
+      setBatchBusy(false)
+    }
+  }
   const logoInputRef = useRef<HTMLInputElement | null>(null)
   // 批量码样式: 预设 + 自定义颜色/logo, 离线导出与活码导出统一生效
   const [style, setStyle] = useState<StyleState>({ ...DEFAULT_STYLE, ...STYLE_PRESETS[0].style } as StyleState)
@@ -138,6 +185,67 @@ export default function Batch() {
     })
   }
 
+  // Excel 导入: 先解析出列, 用户映射内容列/标题列后导入
+  const handleSheet = (file: File | undefined) => {
+    if (!file) return
+    const r = new FileReader()
+    r.onload = () => {
+      try {
+        const wb = XLSX.read(r.result, { type: 'array' })
+        const ws = wb.Sheets[wb.SheetNames[0]]
+        const aoa = XLSX.utils.sheet_to_json<string[]>(ws, { header: 1, raw: false, defval: '' })
+        const rows = aoa.filter((row) => row.some((c) => String(c ?? '').trim()))
+        if (!rows.length) {
+          toast.error('表格无有效数据')
+          return
+        }
+        const first = rows[0].map((c) => String(c ?? '').trim())
+        // 首行全是非空短文本、无重复、非纯数字 → 认为是表头
+        const isHeader =
+          rows.length > 1 &&
+          first.length > 0 &&
+          first.every((c) => c.length > 0 && c.length <= 20) &&
+          new Set(first).size === first.length &&
+          first.every((c) => !/^\d+(\.\d+)?$/.test(c))
+        setSheetCols({
+          headers: isHeader ? first : first.map((_, i) => `第 ${i + 1} 列`),
+          rows: (isHeader ? rows.slice(1) : rows).map((row) => row.map((c) => String(c ?? '').trim())),
+        })
+        setContentCol(0)
+        setTitleCol(isHeader && first.length > 1 ? 1 : -1)
+      } catch {
+        toast.error('表格解析失败')
+      }
+    }
+    r.readAsArrayBuffer(file)
+  }
+
+  const applySheet = () => {
+    if (!sheetCols) return
+    const lines = sheetCols.rows
+      .map((row) => {
+        const content = row[contentCol] ?? ''
+        if (!content) return null
+        const title = titleCol >= 0 ? row[titleCol] ?? '' : ''
+        return title ? `${content}\t${title}` : content
+      })
+      .filter(Boolean) as string[]
+    if (!lines.length) {
+      toast.error('所选内容列无有效数据')
+      return
+    }
+    setText((t) => (t ? t + '\n' + lines.join('\n') : lines.join('\n')))
+    setSheetCols(null)
+    setGenerated(null)
+    toast.success(`已导入 ${lines.length} 条`)
+  }
+
+  const handleImportFile = (file: File | undefined) => {
+    if (!file) return
+    if (/\.(xlsx|xls)$/i.test(file.name)) handleSheet(file)
+    else handleCsv(file)
+  }
+
   // 离线导出 ZIP(每码一张 PNG, 二维码内容=原始 payload)
   const downloadZip = async () => {
     if (!assertHas()) return
@@ -193,29 +301,56 @@ export default function Batch() {
     }
   }
 
-  const printHtml = async () => {
-    if (!assertHas()) return
+  // 标签排版规格(不干胶常用尺寸, A4 智能排版)
+  const [labelSpec, setLabelSpec] = useState<'g60' | 'm45' | 's38'>('g60')
+  const LABEL_SPECS = {
+    g60: { name: '大标签 60×65mm', w: 60, h: 65 },
+    m45: { name: '中标签 45×30mm', w: 45, h: 30 },
+    s38: { name: '小标签 38×13mm', w: 38, h: 13 },
+  }
+
+  // 标签打印: 按规格 A4 排版, 支持(离线 payload 或活码 shareCode)两种来源
+  const printLabels = async (list: { value: string; label: string }[]) => {
+    if (!list.length) return
     setBusy(true)
     try {
-      const imgs: { src: string; label: string }[] = []
-      for (let i = 0; i < payloads.length; i++) {
-        const blob = (await (await makeStyledQr(payloads[i])).getRawData('png')) as Blob
-        imgs.push({ src: await blobToDataURL(blob), label: safeName(items[i], i) })
+      const spec = LABEL_SPECS[labelSpec]
+      const qrMm = Math.min(spec.w - 6, spec.h - 6)
+      const showLabel = spec.h - qrMm >= 6
+      const cells: string[] = []
+      for (const item of list) {
+        const blob = (await (await makeStyledQr(item.value)).getRawData('png')) as Blob
+        const src = await blobToDataURL(blob)
+        cells.push(
+          `<td style="width:${spec.w}mm;height:${spec.h}mm;text-align:center;vertical-align:middle;border:1px dashed #ddd;">
+            <img src="${src}" style="width:${qrMm}mm;height:${qrMm}mm;"/>
+            ${showLabel ? `<div style="font-size:${labelSpec === 's38' ? 6 : 8}px;color:#333;margin-top:1mm;overflow:hidden;white-space:nowrap;">${escapeHtml(item.label)}</div>` : ''}
+          </td>`,
+        )
       }
       const w = window.open('', '_blank')
-      if (!w) { toast.error('请允许弹窗后重试'); return }
-      const cells = imgs
-        .map((im) => `<td style="text-align:center;padding:10px;border:1px solid #ccc;width:33%;vertical-align:top;"><img src="${im.src}" style="width:160px;height:160px;"/><div style="font-size:11px;color:#555;margin-top:4px;word-break:break-all;">${im.label}</div></td>`)
-        .join('')
-      w.document.write(`<html><head><title>二维码标签打印</title><style>@page{size:A4;margin:10mm}body{font-family:sans-serif}table{border-collapse:collapse;width:100%}</style></head><body><table>${cells}</table><script>window.onload=function(){window.print()}<\/script></body></html>`)
+      if (!w) {
+        toast.error('请允许弹窗后重试')
+        return
+      }
+      w.document.write(
+        `<html><head><title>二维码标签打印</title><style>@page{size:A4;margin:8mm}body{font-family:sans-serif;margin:0}table{border-collapse:collapse;table-layout:fixed}</style></head><body><table><tr>${cells.join('</tr><tr>')}</tr></table><script>window.onload=function(){window.print()}<\/script></body></html>`,
+      )
       w.document.close()
-      toast.success('已打开打印窗口')
+      toast.success(`已按「${spec.name}」打开打印窗口`)
     } catch {
       toast.error('生成失败')
     } finally {
       setBusy(false)
     }
   }
+
+  const printHtml = () => {
+    if (!assertHas()) return
+    printLabels(payloads.map((p, i) => ({ value: p, label: safeName(items[i], i) })))
+  }
+  const printLiveLabels = () =>
+    printLabels(generated?.map((c) => ({ value: getShareUrl(c.shareCode), label: c.title || `#${c.serialNo}` })) ?? [])
 
   // 生成可追踪活码(落库, 二维码内容=分享落地页 URL)
   const generateLive = async () => {
@@ -295,16 +430,16 @@ export default function Batch() {
                   </Select>
                 </div>
                 <div className="space-y-1.5">
-                  <Label>CSV 导入(第一列内容,第二列可选标题)</Label>
+                  <Label>表格导入(CSV 第一列内容/第二列标题;Excel 可选列)</Label>
                   <input
                     ref={csvInputRef}
                     type="file"
-                    accept=".csv,text/csv"
+                    accept=".csv,.xlsx,.xls"
                     className="hidden"
-                    onChange={(e) => { handleCsv(e.target.files?.[0]); e.target.value = '' }}
+                    onChange={(e) => { handleImportFile(e.target.files?.[0]); e.target.value = '' }}
                   />
                   <Button variant="outline" size="sm" onClick={() => csvInputRef.current?.click()}>
-                    <Upload className="mr-1.5 h-4 w-4" /> 选择 CSV
+                    <Upload className="mr-1.5 h-4 w-4" /> 选择文件
                   </Button>
                 </div>
               </div>
@@ -315,6 +450,52 @@ export default function Batch() {
                 onChange={(e) => { setText(e.target.value); setGenerated(null) }}
                 className="font-mono text-sm"
               />
+              {/* Excel 列映射面板 */}
+              {sheetCols && (
+                <div className="space-y-2 rounded-lg border bg-muted/30 p-3">
+                  <p className="text-xs font-medium">Excel 列映射(识别到 {sheetCols.rows.length} 行数据)</p>
+                  <div className="flex flex-wrap items-end gap-3">
+                    <div className="space-y-1">
+                      <Label className="text-xs">内容列(必选)</Label>
+                      <Select value={String(contentCol)} onValueChange={(v) => setContentCol(Number(v))}>
+                        <SelectTrigger className="h-8 w-40"><SelectValue /></SelectTrigger>
+                        <SelectContent>
+                          {sheetCols.headers.map((h, i) => (
+                            <SelectItem key={i} value={String(i)}>{h}</SelectItem>
+                          ))}
+                        </SelectContent>
+                      </Select>
+                    </div>
+                    <div className="space-y-1">
+                      <Label className="text-xs">标题列(可选)</Label>
+                      <Select value={String(titleCol)} onValueChange={(v) => setTitleCol(Number(v))}>
+                        <SelectTrigger className="h-8 w-40"><SelectValue /></SelectTrigger>
+                        <SelectContent>
+                          <SelectItem value="-1">不导入标题</SelectItem>
+                          {sheetCols.headers.map((h, i) => (
+                            <SelectItem key={i} value={String(i)}>{h}</SelectItem>
+                          ))}
+                        </SelectContent>
+                      </Select>
+                    </div>
+                  </div>
+                  <div className="rounded border bg-background p-2 text-xs text-muted-foreground">
+                    内容预览:{sheetCols.rows.slice(0, 3).map((row) => row[contentCol] || '(空)').join(' | ')}
+                    {titleCol >= 0 && (
+                      <>
+                        <br />
+                        标题预览:{sheetCols.rows.slice(0, 3).map((row) => row[titleCol] || '(空)').join(' | ')}
+                      </>
+                    )}
+                  </div>
+                  <div className="flex gap-2">
+                    <Button size="sm" className="bg-emerald-600 hover:bg-emerald-700" onClick={applySheet}>
+                      导入 {sheetCols.rows.length} 行
+                    </Button>
+                    <Button size="sm" variant="ghost" onClick={() => setSheetCols(null)}>取消</Button>
+                  </div>
+                </div>
+              )}
             </CardContent>
           </Card>
 
@@ -405,6 +586,19 @@ export default function Batch() {
                     <Printer className="mr-1 h-4 w-4" /> 打印
                   </Button>
                 </div>
+                <div className="space-y-1">
+                  <Label className="text-[10px] text-muted-foreground">标签规格(打印用)</Label>
+                  <Select value={labelSpec} onValueChange={(v) => setLabelSpec(v as 'g60' | 'm45' | 's38')}>
+                    <SelectTrigger className="h-8 text-xs">
+                      <SelectValue />
+                    </SelectTrigger>
+                    <SelectContent>
+                      {Object.entries(LABEL_SPECS).map(([k, s]) => (
+                        <SelectItem key={k} value={k}>{s.name}</SelectItem>
+                      ))}
+                    </SelectContent>
+                  </Select>
+                </div>
               </div>
 
               <div className="space-y-1.5 border-t pt-3">
@@ -424,6 +618,9 @@ export default function Batch() {
                       <>
                         <Button className="w-full bg-emerald-600 hover:bg-emerald-700" onClick={downloadLiveZip} disabled={busy}>
                           <FileArchive className="mr-1.5 h-4 w-4" /> 下载活码 ZIP+清单
+                        </Button>
+                        <Button variant="outline" size="sm" className="w-full" onClick={printLiveLabels} disabled={busy}>
+                          <Printer className="mr-1 h-4 w-4" /> 标签打印({LABEL_SPECS[labelSpec].name})
                         </Button>
                         <Button asChild variant="outline" className="w-full" size="sm">
                           <Link to="/dashboard"><LayoutDashboard className="mr-1.5 h-4 w-4" /> 去 Dashboard 管理</Link>
@@ -482,6 +679,83 @@ export default function Batch() {
             </CardContent>
           </Card>
         )}
+
+        {/* 管理已有批次: 子码在线表格(一物一码内容可改,图案不变) */}
+        {user && batches.length > 0 && (
+          <Card>
+            <CardHeader className="pb-3">
+              <CardTitle className="text-base">管理已有批次(子码内容在线改)</CardTitle>
+            </CardHeader>
+            <CardContent className="space-y-3">
+              <div className="flex flex-wrap gap-2">
+                {batches.slice(0, 12).map((b) => (
+                  <Button
+                    key={b.batchId}
+                    size="sm"
+                    variant={curBatch === b.batchId ? 'default' : 'outline'}
+                    className={curBatch === b.batchId ? 'bg-emerald-600 hover:bg-emerald-700' : ''}
+                    disabled={batchBusy}
+                    onClick={() => (curBatch === b.batchId ? setCurBatch(null) : openBatch(b.batchId))}
+                  >
+                    {b.name?.slice(0, 8) || b.batchId.slice(0, 6)}({b.count})
+                  </Button>
+                ))}
+              </div>
+              {curBatch && children && (
+                <>
+                  <div className="max-h-[50vh] overflow-auto rounded-lg border">
+                    <table className="w-full text-sm">
+                      <thead className="sticky top-0 bg-muted/80 text-xs">
+                        <tr>
+                          <th className="w-14 px-2 py-1.5 text-left">序号</th>
+                          <th className="w-40 px-2 py-1.5 text-left">标题</th>
+                          <th className="px-2 py-1.5 text-left">内容(网址自动补 https://)</th>
+                          <th className="w-28 px-2 py-1.5 text-left">码号</th>
+                        </tr>
+                      </thead>
+                      <tbody>
+                        {children.slice(0, 200).map((c, i) => (
+                          <tr key={c.id} className="border-t">
+                            <td className="px-2 py-1 font-mono text-xs text-muted-foreground">#{c.serialNo ?? i + 1}</td>
+                            <td className="px-2 py-1">
+                              <Input
+                                className="h-7 text-xs"
+                                value={c.title ?? ''}
+                                onChange={(e) =>
+                                  setChildren((cs) =>
+                                    cs ? cs.map((x) => (x.id === c.id ? { ...x, title: e.target.value } : x)) : cs,
+                                  )
+                                }
+                              />
+                            </td>
+                            <td className="px-2 py-1">
+                              <Input
+                                className="h-7 font-mono text-xs"
+                                value={c.content}
+                                onChange={(e) =>
+                                  setChildren((cs) =>
+                                    cs ? cs.map((x) => (x.id === c.id ? { ...x, content: e.target.value } : x)) : cs,
+                                  )
+                                }
+                              />
+                            </td>
+                            <td className="px-2 py-1 font-mono text-[10px] text-muted-foreground">{c.shareCode}</td>
+                          </tr>
+                        ))}
+                      </tbody>
+                    </table>
+                  </div>
+                  {children.length > 200 && (
+                    <p className="text-xs text-muted-foreground">仅显示前 200 个,共 {children.length} 个子码</p>
+                  )}
+                  <Button className="bg-emerald-600 hover:bg-emerald-700" disabled={batchBusy} onClick={saveBatch}>
+                    <Save className="mr-1.5 h-4 w-4" /> {batchBusy ? '保存中…' : '保存修改(二维码图案不变)'}
+                  </Button>
+                </>
+              )}
+            </CardContent>
+          </Card>
+        )}
       </main>
       <Footer />
     </div>
@@ -491,4 +765,8 @@ export default function Batch() {
 function escapeCsv(v: string) {
   const s = String(v ?? '')
   return /[",\n]/.test(s) ? `"${s.replace(/"/g, '""')}"` : s
+}
+
+function escapeHtml(s: string) {
+  return s.replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' })[c] ?? c)
 }

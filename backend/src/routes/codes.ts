@@ -485,4 +485,85 @@ export const codesRoutes: FastifyPluginAsync = async (app) => {
       return reply.code(422).send({ error: '图片解析失败(支持 PNG/JPEG)' })
     }
   })
+
+  // ==== 批次管理(一物一码: 子码在线表格) ====
+
+  // 我的批次列表(batchId 聚合)
+  app.get('/batches', { onRequest: [app.authenticate] }, async (req) => {
+    const rows = db
+      .prepare(
+        `SELECT batchId, COUNT(*) AS count, MAX(createdAt) AS createdAt,
+           (SELECT title FROM qr_codes c2 WHERE c2.batchId = qr_codes.batchId LIMIT 1) AS name
+         FROM qr_codes WHERE ownerUserId = ? AND batchId IS NOT NULL
+         GROUP BY batchId ORDER BY createdAt DESC LIMIT 100`,
+      )
+      .all(req.user.sub) as { batchId: string; count: number; createdAt: number; name: string | null }[]
+    return { batches: rows }
+  })
+
+  // 批次子码列表(在线表格编辑用)
+  app.get<{ Params: { batchId: string } }>('/batches/:batchId', { onRequest: [app.authenticate] }, async (req, reply) => {
+    const rows = db
+      .prepare(
+        `SELECT id, serialNo, shareCode, title, content FROM qr_codes
+         WHERE batchId = ? AND ownerUserId = ? ORDER BY serialNo`,
+      )
+      .all(req.params.batchId, req.user.sub) as {
+        id: string; serialNo: number | null; shareCode: string; title: string | null; content: string | null
+      }[]
+    if (!rows.length) return reply.code(404).send({ error: '批次不存在' })
+    return {
+      codes: rows.map((r) => {
+        const c = r.content ? (JSON.parse(r.content) as { text?: string; url?: string }) : null
+        return { id: r.id, serialNo: r.serialNo, shareCode: r.shareCode, title: r.title, content: c?.text ?? c?.url ?? '' }
+      }),
+    }
+  })
+
+  // 批量改子码(标题/内容): 在线表格保存
+  app.post<{ Params: { batchId: string } }>('/batches/:batchId/update', { onRequest: [app.authenticate] }, async (req, reply) => {
+    const parsed = z
+      .object({
+        updates: z
+          .array(z.object({ id: z.string().min(1), title: z.string().max(100).optional(), content: z.string().max(2000).optional() }))
+          .min(1)
+          .max(5000),
+      })
+      .safeParse(req.body)
+    if (!parsed.success) return reply.code(400).send({ error: '参数错误' })
+    let affected = 0
+    db.exec('BEGIN')
+    try {
+      for (const u of parsed.data.updates) {
+        const row = db
+          .prepare('SELECT id, type FROM qr_codes WHERE id = ? AND batchId = ? AND ownerUserId = ?')
+          .get(u.id, req.params.batchId, req.user.sub) as { id: string; type: string } | undefined
+        if (!row) continue
+        if (u.title !== undefined) {
+          db.prepare('UPDATE qr_codes SET title = ?, updatedAt = ? WHERE id = ?').run(
+            u.title,
+            Math.floor(Date.now() / 1000),
+            u.id,
+          )
+        }
+        if (u.content !== undefined) {
+          const key = row.type === 'url' ? 'url' : 'text'
+          const cur = db.prepare('SELECT content FROM qr_codes WHERE id = ?').get(u.id) as { content: string | null }
+          const c = cur.content ? (JSON.parse(cur.content) as Record<string, unknown>) : {}
+          c[key] = u.content
+          db.prepare('UPDATE qr_codes SET content = ?, updatedAt = ? WHERE id = ?').run(
+            JSON.stringify(c),
+            Math.floor(Date.now() / 1000),
+            u.id,
+          )
+        }
+        affected++
+      }
+      db.exec('COMMIT')
+    } catch (e) {
+      db.exec('ROLLBACK')
+      throw e
+    }
+    return { ok: true, affected }
+  })
 }

@@ -22,7 +22,7 @@ import { buildPayload } from '@/lib/qr-payload'
 import { compositeLabel, useStyledQr, computeTypeNumber } from '@/lib/qr-image'
 import { setHandoff, takeResult } from '@/lib/beautify-store'
 import { getShareUrl, formatFileSize } from '@/lib/share'
-import { createCode, updateCode, type QrRecord } from '@/api/codes'
+import { createCode, updateCode, listCodes, type QrRecord } from '@/api/codes'
 import { uploadFile } from '@/api/upload'
 import { ApiError } from '@/lib/http'
 import StylePresets from '@/components/StylePresets'
@@ -88,6 +88,41 @@ export default function Generator() {
   const [pageStyle, setPageStyle] = useState<PageStyle>({})
   // 新类型内容
   const [dirItems, setDirItems] = useState<DirectoryItem[]>([])
+  // 目录码「从分区导入」
+  const [dirFolders, setDirFolders] = useState<string[]>([])
+  const [dirFolderSel, setDirFolderSel] = useState('all')
+  const [dirImportBusy, setDirImportBusy] = useState(false)
+
+  const loadDirFolders = async () => {
+    if (dirFolders.length || !user) return
+    try {
+      const { codes } = await listCodes({ pageSize: 200 })
+      setDirFolders(Array.from(new Set(codes.map((c) => c.folder).filter((f): f is string => !!f))))
+    } catch {
+      /* ignore */
+    }
+  }
+
+  const importFromFolder = async () => {
+    if (!user) {
+      toast.error('登录后可从分区导入')
+      return
+    }
+    setDirImportBusy(true)
+    try {
+      const { codes } = await listCodes({ folder: dirFolderSel === 'all' ? undefined : dirFolderSel, pageSize: 200 })
+      const existing = new Set(dirItems.map((d) => d.shareCode))
+      const items = codes
+        .filter((c) => !existing.has(c.shareCode))
+        .map((c) => ({ title: c.title || CONTENT_TYPE_LABELS[c.type], shareCode: c.shareCode }))
+      setDirItems((arr) => [...arr, ...items])
+      toast.success(`已导入 ${items.length} 个码到目录(去重后)`)
+    } catch (e) {
+      toast.error(e instanceof ApiError ? e.message : '导入失败')
+    } finally {
+      setDirImportBusy(false)
+    }
+  }
   const [imageItems, setImageItems] = useState<{ url: string; caption?: string }[]>([])
   const [mediaItems, setMediaItems] = useState<MediaItem[]>([])
   const [wechatInfo, setWechatInfo] = useState<WechatContent>({})
@@ -832,6 +867,26 @@ export default function Generator() {
         return (
           <div className="space-y-3">
             <p className="text-xs text-muted-foreground">目录码: 一个二维码汇总多个活码(产品目录/设备台账/景点导航)。填写子码的分享码(在 Dashboard 复制链接末尾 8 位)。</p>
+            {/* 从分区一键导入(目录汇总码) */}
+            {user && (
+              <div className="flex flex-wrap items-end gap-2 rounded-lg border bg-muted/30 p-2.5">
+                <div className="space-y-1">
+                  <Label className="text-xs">从我的码导入</Label>
+                  <Select value={dirFolderSel} onValueChange={setDirFolderSel} onOpenChange={(o) => o && loadDirFolders()}>
+                    <SelectTrigger className="h-8 w-40 text-sm"><SelectValue /></SelectTrigger>
+                    <SelectContent>
+                      <SelectItem value="all">全部码</SelectItem>
+                      {dirFolders.map((f) => (
+                        <SelectItem key={f} value={f}>分区「{f}」</SelectItem>
+                      ))}
+                    </SelectContent>
+                  </Select>
+                </div>
+                <Button size="sm" variant="outline" disabled={dirImportBusy} onClick={importFromFolder}>
+                  <ListTree className="mr-1 h-3.5 w-3.5" /> {dirImportBusy ? '导入中…' : '一键导入'}
+                </Button>
+              </div>
+            )}
             {dirItems.map((it, i) => (
               <div key={i} className="grid grid-cols-[1fr_120px_32px] items-center gap-2">
                 <Input
