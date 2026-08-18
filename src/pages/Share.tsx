@@ -116,6 +116,24 @@ function Centered({ children }: { children: React.ReactNode }) {
   return <div className="flex min-h-screen items-center justify-center px-4 text-center text-muted-foreground">{children}</div>
 }
 
+/** 单文件「扫码直接打开」: 短暂展示后自动跳转文件本体 */
+function FileAutoRedirect({ url }: { url: string }) {
+  useEffect(() => {
+    const t = setTimeout(() => {
+      window.location.href = url
+    }, 500)
+    return () => clearTimeout(t)
+  }, [url])
+  return (
+    <p className="rounded-lg bg-emerald-50 p-2 text-center text-xs text-emerald-700">
+      正在打开文件,若未自动打开请点下方按钮
+    </p>
+  )
+}
+
+const IMAGE_EXTS = ['png', 'jpg', 'jpeg', 'gif', 'webp', 'svg', 'bmp', 'heic', 'avif']
+const OFFICE_EXTS = ['doc', 'docx', 'xls', 'xlsx', 'ppt', 'pptx']
+
 function renderContent(d: ShareData, code: string) {
   const c = d.content
   switch (d.type) {
@@ -128,15 +146,31 @@ function renderContent(d: ShareData, code: string) {
         ? [{ url: d.fileUrl, name: d.fileName || '文件', size: d.fileSize ?? 0 }]
         : []
       if (!files.length) return <p className="py-6 text-center text-sm text-muted-foreground">暂无文件</p>
+      const openDirect = !!fc?.openDirect && files.length === 1
+      const allowDownload = fc?.allowDownload !== false
       return (
         <div className="space-y-3">
+          {openDirect && <FileAutoRedirect url={files[0].url} />}
           {files.length > 1 && (
             <p className="text-xs text-muted-foreground">共 {files.length} 个文件</p>
           )}
+          {!allowDownload && (
+            <p className="rounded-lg bg-amber-50 p-2 text-xs text-amber-700">
+              该内容仅支持在线预览,未开放下载
+            </p>
+          )}
           {files.map((f, i) => {
             const ext = (f.name || f.url || '').toLowerCase().split('.').pop() ?? ''
+            const isImage = IMAGE_EXTS.includes(ext)
+            const isPdf = ext === 'pdf'
+            const isOffice = OFFICE_EXTS.includes(ext)
             const isVideo = ['mp4', 'webm', 'mov', 'm4v', 'ogv', 'ogg'].includes(ext)
             const isAudio = ['mp3', 'wav', 'm4a', 'aac', 'flac'].includes(ext)
+            const previewable = isImage || isPdf || isOffice || isVideo || isAudio
+            // Office 在线预览需要可公网访问的绝对地址
+            const officeSrc = `https://view.officeapps.live.com/op/embed.aspx?src=${encodeURIComponent(
+              new URL(f.url, window.location.origin).href,
+            )}`
             return (
               <div key={i} className="space-y-3 rounded-lg border p-3">
                 <div className="flex items-center gap-3">
@@ -146,13 +180,24 @@ function renderContent(d: ShareData, code: string) {
                     {!!f.size && <p className="text-xs text-muted-foreground">{formatFileSize(f.size)}</p>}
                   </div>
                 </div>
+                {isImage && <img src={f.url} alt={f.name} loading="lazy" className="w-full rounded-lg" />}
+                {isPdf && <iframe src={f.url} title={f.name} className="h-[70vh] w-full rounded-lg border" />}
+                {isOffice && (
+                  <iframe src={officeSrc} title={f.name} className="h-[70vh] w-full rounded-lg border" />
+                )}
                 {isVideo && <video src={f.url} controls className="w-full rounded-lg" />}
                 {isAudio && <audio src={f.url} controls className="w-full" />}
-                <Button asChild className="w-full bg-emerald-600 hover:bg-emerald-700" size={files.length > 1 ? 'sm' : 'default'}>
-                  <a href={f.url} download={f.name}>
-                    <Download className="mr-2 h-4 w-4" /> 下载
-                  </a>
-                </Button>
+                {allowDownload ? (
+                  <Button asChild className="w-full bg-emerald-600 hover:bg-emerald-700" size={files.length > 1 ? 'sm' : 'default'}>
+                    <a href={f.url} download={f.name}>
+                      <Download className="mr-2 h-4 w-4" /> 下载
+                    </a>
+                  </Button>
+                ) : previewable ? (
+                  <p className="text-center text-[10px] text-muted-foreground">在线预览模式,不支持下载</p>
+                ) : (
+                  <p className="text-center text-[10px] text-muted-foreground">此格式不支持在线预览</p>
+                )}
               </div>
             )
           })}

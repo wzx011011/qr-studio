@@ -208,6 +208,10 @@ export interface ImageContent {
 /** 文件码: 多文件合并一个码 */
 export interface FileContent {
   files: { url: string; name: string; size: number }[]
+  /** 单文件时扫码直接打开(自动跳转文件本体) */
+  openDirect?: boolean
+  /** false=仅在线预览,隐藏下载入口 */
+  allowDownload?: boolean
 }
 
 /** 音视频码 */

@@ -42,8 +42,35 @@ export interface CreateCodeInput {
   folder?: string | null
 }
 
-export async function listCodes() {
-  return http<{ codes: QrRecord[] }>('/api/codes')
+export interface ListCodesQuery {
+  q?: string
+  type?: string
+  folder?: string
+  batch?: string
+  sort?: 'newest' | 'oldest' | 'scans' | 'scans_asc' | 'title'
+  page?: number
+  pageSize?: number
+}
+
+export async function listCodes(query: ListCodesQuery = {}) {
+  const qs = new URLSearchParams()
+  if (query.q?.trim()) qs.set('q', query.q.trim())
+  if (query.type) qs.set('type', query.type)
+  if (query.folder) qs.set('folder', query.folder)
+  if (query.batch) qs.set('batch', query.batch)
+  if (query.sort) qs.set('sort', query.sort)
+  if (query.page) qs.set('page', String(query.page))
+  if (query.pageSize) qs.set('pageSize', String(query.pageSize))
+  const s = qs.toString()
+  return http<{ codes: QrRecord[]; total: number; page: number; pageSize: number }>(`/api/codes${s ? `?${s}` : ''}`)
+}
+
+/** 批量操作: 移动分区 / 删除(删除仅属主) */
+export async function batchOps(ids: string[], action: 'move' | 'delete', folder?: string | null) {
+  return http<{ ok: boolean; affected: number }>('/api/codes/batch-ops', {
+    method: 'POST',
+    body: JSON.stringify({ ids, action, folder: folder ?? null }),
+  })
 }
 
 export async function createCode(v: CreateCodeInput) {
@@ -153,4 +180,12 @@ export async function removeCollaborator(id: string, uid: string) {
 /** 凭证核销 */
 export async function redeemRecord(id: string, rid: string) {
   return http<{ ok: boolean; serial: number | null }>(`/api/codes/${id}/records/${rid}/redeem`, { method: 'POST' })
+}
+
+/** 上传二维码图片解码(美化器「已有码再美化」) */
+export async function decodeImage(imageBase64: string) {
+  return http<{ text: string }>('/api/codes/decode', {
+    method: 'POST',
+    body: JSON.stringify({ imageBase64 }),
+  })
 }

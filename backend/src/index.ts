@@ -41,7 +41,8 @@ app.addContentTypeParser('application/json', { parseAs: 'string' }, (_req, body,
 
 await app.register(cors, { origin: true, credentials: true })
 await app.register(jwt, { secret: env.JWT_SECRET })
-await app.register(multipart, { limits: { fileSize: env.UPLOAD_LIMIT } })
+// multipart 硬上限取「环境配置与 500MB 的较大者」: 付费版单文件可达 500MB, 实际配额在 upload 路由按 plan 校验
+await app.register(multipart, { limits: { fileSize: Math.max(env.UPLOAD_LIMIT, 500 * 1024 * 1024) } })
 await app.register(authPlugin)
 
 await app.register(authRoutes, { prefix: '/api/auth' })

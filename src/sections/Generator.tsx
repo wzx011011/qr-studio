@@ -19,7 +19,7 @@ import { Tabs, TabsList, TabsTrigger } from '@/components/ui/tabs'
 import FileDropzone from '@/components/FileDropzone'
 import { useAuth } from '@/context/AuthContext'
 import { buildPayload } from '@/lib/qr-payload'
-import { compositeLabel, useStyledQr } from '@/lib/qr-image'
+import { compositeLabel, useStyledQr, computeTypeNumber } from '@/lib/qr-image'
 import { setHandoff, takeResult } from '@/lib/beautify-store'
 import { getShareUrl, formatFileSize } from '@/lib/share'
 import { createCode, updateCode, type QrRecord } from '@/api/codes'
@@ -105,6 +105,9 @@ export default function Generator() {
   const [fileMetas, setFileMetas] = useState<{ fileUrl: string; fileName: string; fileSize: number }[]>([])
   // 文件列表在上次生成后又有增删, 提示用户需重新生成
   const [fileDirty, setFileDirty] = useState(false)
+  // 文件码选项: 扫码直接打开 / 允许下载
+  const [fileOpenDirect, setFileOpenDirect] = useState(false)
+  const [fileAllowDownload, setFileAllowDownload] = useState(true)
   const [saving, setSaving] = useState(false)
 
   const previewRef = useRef<HTMLDivElement>(null)
@@ -136,12 +139,14 @@ export default function Generator() {
       }
       if (rec.style) setStyle({ ...DEFAULT_STYLE, ...rec.style })
       if (rec.type === 'file' && rec.fileUrl) {
-        const fc = rec.content as unknown as { files?: { url: string; name: string; size: number }[] } | null
+        const fc = rec.content as unknown as { files?: { url: string; name: string; size: number }[]; openDirect?: boolean; allowDownload?: boolean } | null
         if (fc?.files?.length) {
           setFileMetas(fc.files.map((f) => ({ fileUrl: f.url, fileName: f.name, fileSize: f.size })))
         } else if (rec.fileUrl) {
           setFileMetas([{ fileUrl: rec.fileUrl, fileName: rec.fileName ?? '', fileSize: rec.fileSize ?? 0 }])
         }
+        setFileOpenDirect(!!fc?.openDirect)
+        setFileAllowDownload(fc?.allowDownload !== false)
       }
       // 高级设置回填(密码不回显, 留空=不修改)
       setPassDirty(false)
@@ -169,6 +174,12 @@ export default function Generator() {
 
   // 预览实例(创建/防抖更新/Logo 烘焙统一在 lib/qr-image 的 hook 内)
   const qrRef = useStyledQr(previewRef, style, payload || '码力二维码')
+
+  // 参数摘要用: 当前内容的 QR 版本号(草料同款常驻显示)
+  const qrVersion = useMemo(
+    () => computeTypeNumber(payload || '码力二维码', style.ecLevel, style.densityAdd || 0) || '-',
+    [payload, style.ecLevel, style.densityAdd],
+  )
 
   // 美化编辑器返回:应用编辑结果
   useEffect(() => {
@@ -367,6 +378,27 @@ export default function Generator() {
     setFileDirty(true)
   }
 
+  // 生成后修改文件码选项(直接打开/允许下载), 静默更新已建活码
+  const patchFileOptions = async (patch: { openDirect?: boolean; allowDownload?: boolean }) => {
+    const openDirect = patch.openDirect ?? fileOpenDirect
+    const allowDownload = patch.allowDownload ?? fileAllowDownload
+    if (patch.openDirect !== undefined) setFileOpenDirect(patch.openDirect)
+    if (patch.allowDownload !== undefined) setFileAllowDownload(patch.allowDownload)
+    if (!editingId || !fileMetas.length) return
+    try {
+      await updateCode(editingId, {
+        content: {
+          files: fileMetas.map((m) => ({ url: m.fileUrl, name: m.fileName, size: m.fileSize })),
+          openDirect: openDirect && fileMetas.length === 1,
+          allowDownload,
+        } as unknown as ContentState,
+      })
+      toast.success('设置已更新')
+    } catch (e) {
+      toast.error(e instanceof ApiError ? e.message : '更新失败')
+    }
+  }
+
   // 以当前暂存列表生成/更新文件活码——用户调整完成的最终组合
   const generateFileCode = async () => {
     if (!user) {
@@ -381,6 +413,8 @@ export default function Generator() {
       setSaving(true)
       const fileContent = {
         files: fileMetas.map((m) => ({ url: m.fileUrl, name: m.fileName, size: m.fileSize })),
+        openDirect: fileOpenDirect && fileMetas.length === 1,
+        allowDownload: fileAllowDownload,
       }
       let shareCode: string
       if (editingId) {
@@ -677,7 +711,7 @@ export default function Generator() {
                 multiple
                 disabled={saving}
                 title={saving ? '上传中…' : '点击选择或拖拽文件到这里(可多选、可分次添加)'}
-                hint="上传后可删除或继续添加，点「生成二维码」把当前列表合并成一个码，单文件 ≤ 50MB。"
+                hint={`上传后可删除或继续添加，点「生成二维码」把当前列表合并成一个码，单文件 ≤ ${user?.plan && user.plan !== 'free' ? '500MB' : '50MB'}。`}
               />
             )}
             {fileMetas.length > 0 && (
@@ -711,6 +745,27 @@ export default function Generator() {
                   <QrCode className="mr-2 h-4 w-4" />
                   {editingId ? '更新二维码' : '生成二维码'}
                 </Button>
+                <div className="flex items-center justify-between rounded-lg border p-2.5">
+                  <div className="min-w-0 pr-2">
+                    <p className="text-sm font-medium">扫码直接打开文件</p>
+                    <p className="text-xs text-muted-foreground">仅单文件可用,扫码后自动打开文件本体</p>
+                  </div>
+                  <Switch
+                    checked={fileOpenDirect && fileMetas.length === 1}
+                    disabled={fileMetas.length !== 1}
+                    onCheckedChange={(v) => patchFileOptions({ openDirect: v })}
+                  />
+                </div>
+                <div className="flex items-center justify-between rounded-lg border p-2.5">
+                  <div className="min-w-0 pr-2">
+                    <p className="text-sm font-medium">允许扫码者下载</p>
+                    <p className="text-xs text-muted-foreground">关闭后仅在线预览,不显示下载按钮</p>
+                  </div>
+                  <Switch
+                    checked={fileAllowDownload}
+                    onCheckedChange={(v) => patchFileOptions({ allowDownload: v })}
+                  />
+                </div>
                 {savedShareCode && fileDirty && (
                   <p className="text-xs text-amber-600">列表已修改，二维码仍是上次的——点上方按钮生效</p>
                 )}
@@ -999,6 +1054,41 @@ export default function Generator() {
               <Palette className="mr-1.5 h-4 w-4" />
               进入美化编辑器(码型 / 颜色 / 渐变 / Logo / 文字 / 我的样式)
             </Button>
+
+            <div className="grid grid-cols-2 gap-2">
+              <Button
+                variant="outline"
+                size="sm"
+                onClick={() => {
+                  setStyle((s) => ({ ...DEFAULT_STYLE, size: s.size, labelText: s.labelText }))
+                  toast.success('已恢复默认样式')
+                }}
+              >
+                <RotateCcw className="mr-1 h-3.5 w-3.5" /> 恢复默认样式
+              </Button>
+              <Button
+                variant="outline"
+                size="sm"
+                onClick={() => {
+                  setStyle((s) => ({
+                    ...s,
+                    fgColor: '#000000',
+                    bgColor: '#ffffff',
+                    fgGradient: { ...s.fgGradient, enabled: false },
+                    cornerColor: '',
+                    dotType: 'square',
+                    cornerSquareType: 'square',
+                    cornerDotType: 'square',
+                    logo: null,
+                    logoIcon: '',
+                    bgImage: null,
+                  }))
+                  toast.success('已恢复黑白样式')
+                }}
+              >
+                <RotateCcw className="mr-1 h-3.5 w-3.5" /> 恢复黑白样式
+              </Button>
+            </div>
           </CardContent>
         </Card>
 
@@ -1128,6 +1218,16 @@ export default function Generator() {
                   : content.type === 'form' || content.type === 'page'
                   ? '完成内容并保存为活码后，二维码将生成'
                   : '填写左侧内容后，二维码将实时更新'}
+              </p>
+            )}
+            {payload && (
+              <p className="text-center text-[10px] text-muted-foreground">
+                容错 {style.ecLevel} · 版本 {qrVersion} · 导出 {style.size}×{style.size}px · 边距 {style.margin}
+              </p>
+            )}
+            {payload && !LIVE_TYPES.includes(content.type) && payload.length > 150 && (
+              <p className="text-center text-xs text-amber-600">
+                内容较长({payload.length} 字符)，二维码图案较密、可能不易扫描——建议改用文件/图文等活码承载
               </p>
             )}
             <div className="grid grid-cols-3 gap-2">

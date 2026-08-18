@@ -1,9 +1,9 @@
-import { useEffect, useMemo, useRef, useState } from 'react'
+import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import { useNavigate } from 'react-router'
 import QRCodeStyling from 'qr-code-styling'
-import { Copy, Trash2, Pencil, ExternalLink, BarChart3, ListChecks, QrCode as QrIcon, UserPlus, KeyRound, X, Palette } from 'lucide-react'
+import { Copy, Trash2, Pencil, ExternalLink, BarChart3, ListChecks, QrCode as QrIcon, UserPlus, KeyRound, X, Palette, Search, CheckSquare, FolderInput } from 'lucide-react'
 import { toast } from 'sonner'
-import { listCodes, deleteCode, listCollaborators, addCollaborator, removeCollaborator, type QrRecord, type Collaborator } from '@/api/codes'
+import { listCodes, deleteCode, batchOps, listCollaborators, addCollaborator, removeCollaborator, type QrRecord, type Collaborator } from '@/api/codes'
 import { getApiKey } from '@/api/auth'
 import { getShareUrl } from '@/lib/share'
 import { setHandoff } from '@/lib/beautify-store'
@@ -18,7 +18,16 @@ import RecordsDialog from '@/components/RecordsDialog'
 import { Card, CardContent } from '@/components/ui/card'
 import { Button } from '@/components/ui/button'
 import { Input } from '@/components/ui/input'
+import {
+  Select,
+  SelectContent,
+  SelectItem,
+  SelectTrigger,
+  SelectValue,
+} from '@/components/ui/select'
 import { Dialog, DialogContent, DialogHeader, DialogTitle } from '@/components/ui/dialog'
+
+const PAGE_SIZE = 48
 
 function QRThumb({ value }: { value: string }) {
   const ref = useRef<HTMLDivElement>(null)
@@ -36,23 +45,63 @@ export default function Dashboard() {
   const { user } = useAuth()
   const navigate = useNavigate()
   const [codes, setCodes] = useState<QrRecord[]>([])
+  const [total, setTotal] = useState(0)
+  const [page, setPage] = useState(1)
   const [loading, setLoading] = useState(true)
+  const [loadingMore, setLoadingMore] = useState(false)
+  // 搜索/筛选/排序(服务端)
+  const [q, setQ] = useState('')
+  const [typeFilter, setTypeFilter] = useState('all')
+  const [sort, setSort] = useState<'newest' | 'oldest' | 'scans' | 'title'>('newest')
   const [batchFilter, setBatchFilter] = useState<string | null>(null)
   const [folderFilter, setFolderFilter] = useState<string | null>(null)
+  // 多选批量操作
+  const [selectMode, setSelectMode] = useState(false)
+  const [selected, setSelected] = useState<Set<string>>(new Set())
+  const [moveOpen, setMoveOpen] = useState(false)
+  const [moveFolder, setMoveFolder] = useState('')
+  const [batchBusy, setBatchBusy] = useState(false)
+
   const [statsId, setStatsId] = useState<string | null>(null)
   const [recordsId, setRecordsId] = useState<string | null>(null)
   const [recordsFields, setRecordsFields] = useState<FormField[]>([])
   const [collabId, setCollabId] = useState<string | null>(null)
   const [apiOpen, setApiOpen] = useState(false)
 
-  useEffect(() => {
-    listCodes()
-      .then(({ codes }) => setCodes(codes))
-      .catch((e) => toast.error(e instanceof ApiError ? e.message : '加载失败'))
-      .finally(() => setLoading(false))
-  }, [])
+  const load = useCallback(
+    async (p = 1, append = false) => {
+      if (append) setLoadingMore(true)
+      try {
+        const res = await listCodes({
+          q,
+          type: typeFilter === 'all' ? undefined : typeFilter,
+          sort,
+          batch: batchFilter ?? undefined,
+          folder: folderFilter ?? undefined,
+          page: p,
+          pageSize: PAGE_SIZE,
+        })
+        setTotal(res.total)
+        setPage(p)
+        setCodes((prev) => (append ? [...prev, ...res.codes] : res.codes))
+      } catch (e) {
+        toast.error(e instanceof ApiError ? e.message : '加载失败')
+      } finally {
+        setLoading(false)
+        setLoadingMore(false)
+      }
+    },
+    [q, typeFilter, sort, batchFilter, folderFilter],
+  )
 
-  // 批次分组(批量生成的码带 batchId)
+  // 搜索/筛选变化防抖后重新加载第 1 页
+  useEffect(() => {
+    setLoading(true)
+    const t = setTimeout(() => load(1), 300)
+    return () => clearTimeout(t)
+  }, [load])
+
+  // 批次分组(基于已加载数据; 筛选由服务端精确执行)
   const batches = useMemo(() => {
     const map = new Map<string, QrRecord[]>()
     for (const c of codes) {
@@ -62,30 +111,17 @@ export default function Dashboard() {
       map.set(c.batchId, arr)
     }
     return Array.from(map.entries())
-      .map(([batchId, items]) => ({
-        batchId,
-        count: items.length,
-        createdAt: items[0]?.createdAt ?? 0,
-      }))
+      .map(([batchId, items]) => ({ batchId, count: items.length, createdAt: items[0]?.createdAt ?? 0 }))
       .sort((a, b) => b.createdAt - a.createdAt)
   }, [codes])
 
-  // 分区列表(folder)
   const folders = useMemo(() => {
     const set = new Set<string>()
     for (const c of codes) if (c.folder) set.add(c.folder)
     return Array.from(set)
   }, [codes])
 
-  const filteredCodes = useMemo(
-    () =>
-      codes.filter(
-        (c) =>
-          (!batchFilter || c.batchId === batchFilter) &&
-          (!folderFilter || c.folder === folderFilter),
-      ),
-    [codes, batchFilter, folderFilter],
-  )
+  const hasMore = page * PAGE_SIZE < total
 
   const onCopy = async (c: QrRecord) => {
     try {
@@ -101,6 +137,7 @@ export default function Dashboard() {
     try {
       await deleteCode(c.id)
       setCodes((cs) => cs.filter((x) => x.id !== c.id))
+      setTotal((t) => t - 1)
       toast.success('已删除')
     } catch (e) {
       toast.error(e instanceof ApiError ? e.message : '删除失败')
@@ -112,6 +149,52 @@ export default function Dashboard() {
     navigate('/')
   }
 
+  const toggleSel = (id: string) => {
+    setSelected((s) => {
+      const n = new Set(s)
+      if (n.has(id)) n.delete(id)
+      else n.add(id)
+      return n
+    })
+  }
+
+  const exitSelect = () => {
+    setSelectMode(false)
+    setSelected(new Set())
+  }
+
+  const onBatchMove = async () => {
+    if (!selected.size) return
+    setBatchBusy(true)
+    try {
+      const { affected } = await batchOps([...selected], 'move', moveFolder.trim() || null)
+      toast.success(`已移动 ${affected} 个码`)
+      setMoveOpen(false)
+      exitSelect()
+      load(1)
+    } catch (e) {
+      toast.error(e instanceof ApiError ? e.message : '移动失败')
+    } finally {
+      setBatchBusy(false)
+    }
+  }
+
+  const onBatchDelete = async () => {
+    if (!selected.size) return
+    if (!window.confirm(`删除选中的 ${selected.size} 个码?此操作不可撤销。`)) return
+    setBatchBusy(true)
+    try {
+      const { affected } = await batchOps([...selected], 'delete')
+      toast.success(`已删除 ${affected} 个码`)
+      exitSelect()
+      load(1)
+    } catch (e) {
+      toast.error(e instanceof ApiError ? e.message : '删除失败')
+    } finally {
+      setBatchBusy(false)
+    }
+  }
+
   return (
     <div className="flex min-h-screen flex-col">
       <Header />
@@ -119,7 +202,9 @@ export default function Dashboard() {
         <div className="flex items-center justify-between">
           <h1 className="text-2xl font-bold">
             我的码
-            <span className="ml-2 text-sm font-normal text-muted-foreground">{user?.name}</span>
+            <span className="ml-2 text-sm font-normal text-muted-foreground">
+              {user?.name}{total > 0 ? ` · 共 ${total} 个` : ''}
+            </span>
           </h1>
           <div className="flex items-center gap-2">
             <Button onClick={() => navigate('/')} className="bg-emerald-600 hover:bg-emerald-700">
@@ -133,7 +218,7 @@ export default function Dashboard() {
 
         {loading ? (
           <p className="py-20 text-center text-muted-foreground">加载中…</p>
-        ) : codes.length === 0 ? (
+        ) : codes.length === 0 && !q && typeFilter === 'all' ? (
           <div className="rounded-xl border border-dashed py-20 text-center">
             <QrIcon className="mx-auto h-10 w-10 text-muted-foreground/40" />
             <p className="mt-3 text-muted-foreground">还没有创建任何码</p>
@@ -143,6 +228,83 @@ export default function Dashboard() {
           </div>
         ) : (
           <>
+          {/* 工具栏: 搜索 / 类型 / 排序 / 多选 */}
+          <Card>
+            <CardContent className="flex flex-wrap items-center gap-2 p-3">
+              <div className="relative min-w-0 flex-1 sm:min-w-52">
+                <Search className="absolute left-2.5 top-1/2 h-4 w-4 -translate-y-1/2 text-muted-foreground" />
+                <Input
+                  className="pl-8"
+                  placeholder="搜索标题 / 类型 / 码号"
+                  value={q}
+                  onChange={(e) => setQ(e.target.value)}
+                />
+                {q && (
+                  <button
+                    className="absolute right-2 top-1/2 -translate-y-1/2 text-muted-foreground hover:text-foreground"
+                    onClick={() => setQ('')}
+                    aria-label="清除搜索"
+                  >
+                    <X className="h-3.5 w-3.5" />
+                  </button>
+                )}
+              </div>
+              <Select value={typeFilter} onValueChange={setTypeFilter}>
+                <SelectTrigger className="w-32">
+                  <SelectValue placeholder="类型" />
+                </SelectTrigger>
+                <SelectContent>
+                  <SelectItem value="all">全部类型</SelectItem>
+                  {Object.entries(CONTENT_TYPE_LABELS).map(([t, label]) => (
+                    <SelectItem key={t} value={t}>{label}</SelectItem>
+                  ))}
+                </SelectContent>
+              </Select>
+              <Select value={sort} onValueChange={(v) => setSort(v as typeof sort)}>
+                <SelectTrigger className="w-36">
+                  <SelectValue placeholder="排序" />
+                </SelectTrigger>
+                <SelectContent>
+                  <SelectItem value="newest">最新创建</SelectItem>
+                  <SelectItem value="oldest">最早创建</SelectItem>
+                  <SelectItem value="scans">扫码最多</SelectItem>
+                  <SelectItem value="title">标题 A-Z</SelectItem>
+                </SelectContent>
+              </Select>
+              <Button
+                size="sm"
+                variant={selectMode ? 'default' : 'outline'}
+                className={selectMode ? 'bg-emerald-600 hover:bg-emerald-700' : ''}
+                onClick={() => (selectMode ? exitSelect() : setSelectMode(true))}
+              >
+                <CheckSquare className="mr-1 h-3.5 w-3.5" /> {selectMode ? '退出多选' : '批量'}
+              </Button>
+            </CardContent>
+          </Card>
+
+          {/* 批量操作条 */}
+          {selectMode && (
+            <Card>
+              <CardContent className="flex flex-wrap items-center gap-2 p-3">
+                <span className="text-sm">已选 {selected.size} 个</span>
+                <Button size="sm" variant="outline" disabled={!selected.size} onClick={() => setMoveOpen(true)}>
+                  <FolderInput className="mr-1 h-3.5 w-3.5" /> 移动到分区
+                </Button>
+                <Button size="sm" variant="outline" className="text-destructive" disabled={!selected.size} onClick={onBatchDelete}>
+                  <Trash2 className="mr-1 h-3.5 w-3.5" /> 批量删除
+                </Button>
+                <Button
+                  size="sm"
+                  variant="ghost"
+                  onClick={() => setSelected(new Set(codes.filter((c) => c.isOwner !== false).map((c) => c.id)))}
+                >
+                  全选本页
+                </Button>
+                <span className="text-xs text-muted-foreground">批量删除仅对你是属主的码生效</span>
+              </CardContent>
+            </Card>
+          )}
+
           {batches.length > 0 && (
             <Card>
               <CardContent className="flex flex-wrap items-center gap-2 p-3">
@@ -153,7 +315,7 @@ export default function Dashboard() {
                   className={!batchFilter ? 'bg-emerald-600 hover:bg-emerald-700' : ''}
                   onClick={() => setBatchFilter(null)}
                 >
-                  全部({codes.length})
+                  全部
                 </Button>
                 {batches.map((b) => (
                   <Button
@@ -163,7 +325,7 @@ export default function Dashboard() {
                     className={batchFilter === b.batchId ? 'bg-emerald-600 hover:bg-emerald-700' : ''}
                     onClick={() => setBatchFilter(batchFilter === b.batchId ? null : b.batchId)}
                   >
-                    {b.batchId.slice(0, 6)}({b.count})
+                    {b.batchId.slice(0, 6)}
                   </Button>
                 ))}
               </CardContent>
@@ -196,83 +358,114 @@ export default function Dashboard() {
               </CardContent>
             </Card>
           )}
-          <div className="grid gap-4 sm:grid-cols-2 lg:grid-cols-3">
-            {filteredCodes.map((c) => (
-              <Card key={c.id}>
-                <CardContent className="space-y-3 p-4">
-                  <div className="flex gap-3">
-                    <QRThumb value={getShareUrl(c.shareCode)} />
-                    <div className="min-w-0 flex-1">
-                      <p className="truncate font-medium">{c.title || CONTENT_TYPE_LABELS[c.type]}</p>
-                      <p className="text-xs text-muted-foreground">
-                        {CONTENT_TYPE_LABELS[c.type]} · 扫码 {c.scanCount} 次
-                      </p>
-                      <p className="mt-1 text-xs text-muted-foreground">
-                        {new Date(c.createdAt * 1000).toLocaleString()}
-                      </p>
+
+          {codes.length === 0 ? (
+            <p className="py-16 text-center text-muted-foreground">没有符合条件的码,试试换个关键词或筛选条件</p>
+          ) : (
+            <div className="grid gap-4 sm:grid-cols-2 lg:grid-cols-3">
+              {codes.map((c) => (
+                <Card key={c.id} className={selected.has(c.id) ? 'ring-2 ring-emerald-500' : ''}>
+                  <CardContent className="space-y-3 p-4">
+                    <div className="flex gap-3">
+                      {selectMode ? (
+                        <button
+                          className="flex h-[120px] w-[120px] shrink-0 items-center justify-center rounded-lg border-2 border-dashed"
+                          onClick={() => toggleSel(c.id)}
+                          aria-label="选择此码"
+                        >
+                          <CheckSquare className={`h-8 w-8 ${selected.has(c.id) ? 'text-emerald-600' : 'text-muted-foreground/40'}`} />
+                        </button>
+                      ) : (
+                        <QRThumb value={getShareUrl(c.shareCode)} />
+                      )}
+                      <div className="min-w-0 flex-1">
+                        <p className="truncate font-medium">{c.title || CONTENT_TYPE_LABELS[c.type]}</p>
+                        <p className="text-xs text-muted-foreground">
+                          {CONTENT_TYPE_LABELS[c.type]} · 扫码 {c.scanCount} 次
+                        </p>
+                        <p className="mt-1 text-xs text-muted-foreground">
+                          {new Date(c.createdAt * 1000).toLocaleString()}
+                        </p>
+                      </div>
                     </div>
-                  </div>
-                  <div className="flex flex-wrap gap-2">
-                    <Button size="sm" variant="outline" onClick={() => onCopy(c)}>
-                      <Copy className="mr-1 h-3.5 w-3.5" /> 链接
-                    </Button>
-                    <Button size="sm" variant="outline" asChild>
-                      <a href={`/share/${c.shareCode}`} target="_blank" rel="noopener noreferrer">
-                        <ExternalLink className="mr-1 h-3.5 w-3.5" /> 查看
-                      </a>
-                    </Button>
-                    <Button size="sm" variant="outline" onClick={() => onEdit(c)}>
-                      <Pencil className="mr-1 h-3.5 w-3.5" /> 编辑
-                    </Button>
-                    <Button
-                      size="sm"
-                      variant="outline"
-                      onClick={() => {
-                        // 直接进美化编辑器改样式,保存即 PATCH 回该活码
-                        setHandoff({
-                          payload: getShareUrl(c.shareCode),
-                          style: { ...DEFAULT_STYLE, ...(c.style ?? {}) },
-                          codeId: c.id,
-                          title: c.title ?? undefined,
-                        })
-                        navigate('/beautify')
-                      }}
-                    >
-                      <Palette className="mr-1 h-3.5 w-3.5" /> 美化
-                    </Button>
-                    <Button size="sm" variant="outline" onClick={() => setStatsId(c.id)}>
-                      <BarChart3 className="mr-1 h-3.5 w-3.5" /> 统计
-                    </Button>
-                    {c.type === 'form' && (
-                      <Button
-                        size="sm"
-                        variant="outline"
-                        onClick={() => {
-                          const def = c.content as unknown as FormDefinition | null
-                          setRecordsFields(def?.fields ?? [])
-                          setRecordsId(c.id)
-                        }}
-                      >
-                        <ListChecks className="mr-1 h-3.5 w-3.5" /> 记录
-                      </Button>
-                    )}
-                    {c.isOwner !== false && (
-                      <Button size="sm" variant="outline" onClick={() => setCollabId(c.id)}>
-                        <UserPlus className="mr-1 h-3.5 w-3.5" /> 协作
-                      </Button>
-                    )}
-                    {c.isOwner !== false ? (
-                      <Button size="sm" variant="outline" className="text-destructive" onClick={() => onDelete(c)}>
-                        <Trash2 className="h-3.5 w-3.5" />
-                      </Button>
-                    ) : (
-                      <span className="self-center text-[10px] text-muted-foreground">共享码</span>
-                    )}
-                  </div>
-                </CardContent>
-              </Card>
-            ))}
-          </div>
+                    <div className="flex flex-wrap gap-2">
+                      {!selectMode && (
+                        <>
+                          <Button size="sm" variant="outline" onClick={() => onCopy(c)}>
+                            <Copy className="mr-1 h-3.5 w-3.5" /> 链接
+                          </Button>
+                          <Button size="sm" variant="outline" asChild>
+                            <a href={`/share/${c.shareCode}`} target="_blank" rel="noopener noreferrer">
+                              <ExternalLink className="mr-1 h-3.5 w-3.5" /> 查看
+                            </a>
+                          </Button>
+                          <Button size="sm" variant="outline" onClick={() => onEdit(c)}>
+                            <Pencil className="mr-1 h-3.5 w-3.5" /> 编辑
+                          </Button>
+                          <Button
+                            size="sm"
+                            variant="outline"
+                            onClick={() => {
+                              // 直接进美化编辑器改样式,保存即 PATCH 回该活码
+                              setHandoff({
+                                payload: getShareUrl(c.shareCode),
+                                style: { ...DEFAULT_STYLE, ...(c.style ?? {}) },
+                                codeId: c.id,
+                                title: c.title ?? undefined,
+                              })
+                              navigate('/beautify')
+                            }}
+                          >
+                            <Palette className="mr-1 h-3.5 w-3.5" /> 美化
+                          </Button>
+                          <Button size="sm" variant="outline" onClick={() => setStatsId(c.id)}>
+                            <BarChart3 className="mr-1 h-3.5 w-3.5" /> 统计
+                          </Button>
+                          {c.type === 'form' && (
+                            <Button
+                              size="sm"
+                              variant="outline"
+                              onClick={() => {
+                                const def = c.content as unknown as FormDefinition | null
+                                setRecordsFields(def?.fields ?? [])
+                                setRecordsId(c.id)
+                              }}
+                            >
+                              <ListChecks className="mr-1 h-3.5 w-3.5" /> 记录
+                            </Button>
+                          )}
+                          {c.isOwner !== false && (
+                            <Button size="sm" variant="outline" onClick={() => setCollabId(c.id)}>
+                              <UserPlus className="mr-1 h-3.5 w-3.5" /> 协作
+                            </Button>
+                          )}
+                          {c.isOwner !== false ? (
+                            <Button size="sm" variant="outline" className="text-destructive" onClick={() => onDelete(c)}>
+                              <Trash2 className="h-3.5 w-3.5" />
+                            </Button>
+                          ) : (
+                            <span className="self-center text-[10px] text-muted-foreground">共享码</span>
+                          )}
+                        </>
+                      )}
+                      {selectMode && (
+                        <Button size="sm" variant={selected.has(c.id) ? 'default' : 'outline'} className={selected.has(c.id) ? 'bg-emerald-600 hover:bg-emerald-700' : ''} onClick={() => toggleSel(c.id)}>
+                          <CheckSquare className="mr-1 h-3.5 w-3.5" /> {selected.has(c.id) ? '已选中' : '选择'}
+                        </Button>
+                      )}
+                    </div>
+                  </CardContent>
+                </Card>
+              ))}
+            </div>
+          )}
+          {hasMore && (
+            <div className="text-center">
+              <Button variant="outline" disabled={loadingMore} onClick={() => load(page + 1, true)}>
+                {loadingMore ? '加载中…' : `加载更多(还有 ${total - page * PAGE_SIZE} 个)`}
+              </Button>
+            </div>
+          )}
           </>
         )}
       </main>
@@ -280,6 +473,30 @@ export default function Dashboard() {
       <RecordsDialog codeId={recordsId || ''} fields={recordsFields} open={!!recordsId} onOpenChange={(v) => !v && setRecordsId(null)} />
       <CollabDialog codeId={collabId || ''} open={!!collabId} onOpenChange={(v) => !v && setCollabId(null)} />
       <ApiKeyDialog open={apiOpen} onOpenChange={setApiOpen} />
+      {/* 批量移动分区弹窗 */}
+      <Dialog open={moveOpen} onOpenChange={setMoveOpen}>
+        <DialogContent className="max-w-sm">
+          <DialogHeader>
+            <DialogTitle>移动 {selected.size} 个码到分区</DialogTitle>
+          </DialogHeader>
+          <div className="space-y-3">
+            <Input
+              placeholder="分区名(留空则移出分区)"
+              value={moveFolder}
+              onChange={(e) => setMoveFolder(e.target.value)}
+              list="folder-options"
+            />
+            <datalist id="folder-options">
+              {folders.map((f) => (
+                <option key={f} value={f} />
+              ))}
+            </datalist>
+            <Button className="w-full bg-emerald-600 hover:bg-emerald-700" disabled={batchBusy} onClick={onBatchMove}>
+              {batchBusy ? '移动中…' : '确认移动'}
+            </Button>
+          </div>
+        </DialogContent>
+      </Dialog>
       <Footer />
     </div>
   )

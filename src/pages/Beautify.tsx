@@ -1,6 +1,6 @@
 import { useCallback, useEffect, useRef, useState } from 'react'
 import { useNavigate } from 'react-router'
-import { Palette, Save, Trash2, ArrowLeft, Download } from 'lucide-react'
+import { Palette, Save, Trash2, ArrowLeft, Download, ScanLine } from 'lucide-react'
 import { toast } from 'sonner'
 import { Button } from '@/components/ui/button'
 import { Card, CardContent, CardTitle } from '@/components/ui/card'
@@ -13,7 +13,7 @@ import { compositeLabel, labelBandHeight, useStyledQr } from '@/lib/qr-image'
 import { takeHandoff, setResult } from '@/lib/beautify-store'
 import { STYLE_PRESETS } from '@/lib/style-presets'
 import { deleteStylePreset, listStylePresets, saveStylePreset, type StylePresetRecord } from '@/api/style'
-import { updateCode } from '@/api/codes'
+import { updateCode, decodeImage } from '@/api/codes'
 import { DEFAULT_STYLE, type StyleState } from '@/types/qr'
 
 const DOT_TYPES = [
@@ -129,6 +129,31 @@ export default function Beautify() {
   const qrRef = useStyledQr(previewRef, style, payload)
   const logoInputRef = useRef<HTMLInputElement>(null)
   const bgInputRef = useRef<HTMLInputElement>(null)
+  const decodeInputRef = useRef<HTMLInputElement>(null)
+  const [decodeBusy, setDecodeBusy] = useState(false)
+
+  // 上传二维码图片 → 后端解码 → 填入内容继续美化
+  const handleDecodeUpload = (file: File | undefined) => {
+    if (!file) return
+    if (!user) {
+      toast.error('登录后可使用图片识别')
+      return
+    }
+    const r = new FileReader()
+    r.onload = async () => {
+      setDecodeBusy(true)
+      try {
+        const { text } = await decodeImage(r.result as string)
+        setPayload(text)
+        toast.success('识别成功,已填入内容')
+      } catch (e) {
+        toast.error(e instanceof Error ? e.message : '识别失败')
+      } finally {
+        setDecodeBusy(false)
+      }
+    }
+    r.readAsDataURL(file)
+  }
 
   // 带交接数据(生成器/控制台跳转)则载入;直接访问时与草料美化页一致,可独立使用
   useEffect(() => {
@@ -520,6 +545,24 @@ export default function Beautify() {
                 {style.size} × {style.size} px · 容错 {style.ecLevel}
                 {style.densityAdd ? ` · 密度+${style.densityAdd}` : ''}
               </p>
+              {/* 二维码内容编辑 + 上传已有码图片识别(草料 mh.cli.im 同款入口) */}
+              <div className="space-y-1.5 border-t pt-3">
+                <Label className="text-xs text-muted-foreground">二维码内容</Label>
+                <div className="flex gap-2">
+                  <Input value={payload} onChange={(e) => setPayload(e.target.value)} className="h-9 font-mono text-xs" />
+                  <input
+                    ref={decodeInputRef}
+                    type="file"
+                    accept="image/*"
+                    hidden
+                    onChange={(e) => { handleDecodeUpload(e.target.files?.[0]); e.target.value = '' }}
+                  />
+                  <Button variant="outline" size="sm" className="shrink-0" onClick={() => decodeInputRef.current?.click()} disabled={decodeBusy}>
+                    <ScanLine className="mr-1 h-3.5 w-3.5" /> {decodeBusy ? '识别中…' : '上传码图识别'}
+                  </Button>
+                </div>
+                <p className="text-[10px] text-muted-foreground">上传别人已做好的二维码图片,自动识别内容后继续美化</p>
+              </div>
             </CardContent>
           </Card>
 

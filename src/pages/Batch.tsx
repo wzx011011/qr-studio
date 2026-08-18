@@ -3,7 +3,7 @@ import QRCodeStyling from 'qr-code-styling'
 import JSZip from 'jszip'
 import { jsPDF } from 'jspdf'
 import Papa from 'papaparse'
-import { FileArchive, FileText, Printer, Upload, Save, LayoutDashboard, LogIn } from 'lucide-react'
+import { FileArchive, FileText, Printer, Upload, Save, LayoutDashboard, LogIn, Palette } from 'lucide-react'
 import { toast } from 'sonner'
 import { Link } from 'react-router'
 import { Card, CardContent, CardHeader, CardTitle } from '@/components/ui/card'
@@ -21,13 +21,9 @@ import { useAuth } from '@/context/AuthContext'
 import { bulkCreateCodes, type BulkCreatedCode } from '@/api/codes'
 import { getShareUrl } from '@/lib/share'
 import { ApiError } from '@/lib/http'
-
-function makeQR(data: string, size = 300) {
-  return new QRCodeStyling({
-    width: size, height: size, data: data || ' ', margin: 2,
-    dotsOptions: { color: '#1a1a2e' }, backgroundOptions: { color: '#fff' },
-  })
-}
+import { buildQrOptions } from '@/lib/qr-image'
+import { STYLE_PRESETS } from '@/lib/style-presets'
+import { DEFAULT_STYLE, type StyleState } from '@/types/qr'
 
 function blobToDataURL(blob: Blob): Promise<string> {
   return new Promise((res, rej) => {
@@ -52,15 +48,20 @@ function safeName(s: string, i: number) {
   return t || `qr-${i + 1}`
 }
 
-function PreviewQR({ value }: { value: string }) {
+function PreviewQR({ value, style }: { value: string; style: StyleState }) {
   const ref = useRef<HTMLDivElement>(null)
   useEffect(() => {
     const el = ref.current
     if (!el) return
-    const qr = makeQR(value, 96)
-    el.innerHTML = ''
-    qr.append(el)
-  }, [value])
+    let live = true
+    buildQrOptions({ ...style, size: 96 }, value).then((opt) => {
+      if (!live || !ref.current) return
+      const qr = new QRCodeStyling(opt)
+      el.innerHTML = ''
+      qr.append(el)
+    })
+    return () => { live = false }
+  }, [value, style])
   return <div ref={ref} className="h-[80px] w-[80px]" />
 }
 
@@ -72,6 +73,32 @@ export default function Batch() {
   const [busy, setBusy] = useState(false)
   const [generated, setGenerated] = useState<BulkCreatedCode[] | null>(null)
   const csvInputRef = useRef<HTMLInputElement | null>(null)
+  const logoInputRef = useRef<HTMLInputElement | null>(null)
+  // 批量码样式: 预设 + 自定义颜色/logo, 离线导出与活码导出统一生效
+  const [style, setStyle] = useState<StyleState>({ ...DEFAULT_STYLE, ...STYLE_PRESETS[0].style } as StyleState)
+  const [presetId, setPresetId] = useState(STYLE_PRESETS[0].id)
+
+  const applyPreset = (id: string) => {
+    const p = STYLE_PRESETS.find((x) => x.id === id)
+    setPresetId(id)
+    if (p) setStyle((s) => ({ ...s, ...p.style }) as StyleState)
+  }
+
+  // 按当前样式建码(size 由调用处指定)
+  const makeStyledQr = async (data: string, size = 300) =>
+    new QRCodeStyling(await buildQrOptions({ ...style, size }, data))
+
+  const handleLogo = (file: File | undefined) => {
+    if (!file) return
+    if (file.size > 500 * 1024) { toast.error('Logo 图片请小于 500KB'); return }
+    const r = new FileReader()
+    r.onload = () => {
+      setStyle((s) => ({ ...s, logo: r.result as string, ecLevel: 'H' }) as StyleState)
+      setPresetId('custom')
+      toast.success('Logo 已应用')
+    }
+    r.readAsDataURL(file)
+  }
 
   const items = useMemo(() => text.split('\n').map((s) => s.trim()).filter(Boolean), [text])
   const payloads = useMemo(
@@ -118,7 +145,7 @@ export default function Batch() {
     try {
       const zip = new JSZip()
       for (let i = 0; i < payloads.length; i++) {
-        const blob = (await makeQR(payloads[i]).getRawData('png')) as Blob
+        const blob = (await (await makeStyledQr(payloads[i])).getRawData('png')) as Blob
         zip.file(`${String(i + 1).padStart(3, '0')}-${safeName(items[i], i)}.png`, blob)
       }
       const content = await zip.generateAsync({ type: 'blob' })
@@ -143,7 +170,7 @@ export default function Batch() {
       const qrSize = Math.min(cellW, cellH) - 14
       let col = 0, row = 0
       for (let i = 0; i < payloads.length; i++) {
-        const blob = (await makeQR(payloads[i]).getRawData('png')) as Blob
+        const blob = (await (await makeStyledQr(payloads[i])).getRawData('png')) as Blob
         const dataUrl = await blobToDataURL(blob)
         const x = margin + col * cellW + (cellW - qrSize) / 2
         const y = margin + row * cellH + 4
@@ -172,7 +199,7 @@ export default function Batch() {
     try {
       const imgs: { src: string; label: string }[] = []
       for (let i = 0; i < payloads.length; i++) {
-        const blob = (await makeQR(payloads[i]).getRawData('png')) as Blob
+        const blob = (await (await makeStyledQr(payloads[i])).getRawData('png')) as Blob
         imgs.push({ src: await blobToDataURL(blob), label: safeName(items[i], i) })
       }
       const w = window.open('', '_blank')
@@ -199,6 +226,7 @@ export default function Batch() {
       const res = await bulkCreateCodes({
         type,
         items: items.map((s) => ({ content: s })),
+        style,
         batchName: batchName.trim() || undefined,
       })
       setGenerated(res.codes)
@@ -218,7 +246,7 @@ export default function Batch() {
       const zip = new JSZip()
       for (const c of generated) {
         const url = getShareUrl(c.shareCode)
-        const blob = (await makeQR(url).getRawData('png')) as Blob
+        const blob = (await (await makeStyledQr(url)).getRawData('png')) as Blob
         zip.file(`${String(c.serialNo).padStart(3, '0')}-${safeName(c.title || c.shareCode, c.serialNo - 1)}.png`, blob)
       }
       const header = '序号,标题,扫码链接'
@@ -246,6 +274,7 @@ export default function Batch() {
         </div>
 
         <div className="grid gap-6 lg:grid-cols-[1fr_320px]">
+          <div className="min-w-0 space-y-6">
           <Card>
             <CardHeader className="pb-4">
               <CardTitle className="flex items-center justify-between text-base">
@@ -288,6 +317,70 @@ export default function Batch() {
               />
             </CardContent>
           </Card>
+
+          {/* 批量码样式: 预设 + 自定义,离线导出与活码统一生效 */}
+          <Card>
+            <CardHeader className="pb-4">
+              <CardTitle className="flex items-center gap-1.5 text-base">
+                <Palette className="h-4 w-4 text-emerald-600" /> 码样式
+                <span className="ml-auto text-xs font-normal text-muted-foreground">对全部导出与活码生效</span>
+              </CardTitle>
+            </CardHeader>
+            <CardContent className="space-y-3">
+              <div className="flex flex-wrap items-end gap-3">
+                <div className="space-y-1.5">
+                  <Label>预设样式</Label>
+                  <Select value={presetId} onValueChange={applyPreset}>
+                    <SelectTrigger className="w-40"><SelectValue /></SelectTrigger>
+                    <SelectContent>
+                      {STYLE_PRESETS.map((p) => (
+                        <SelectItem key={p.id} value={p.id}>{p.name}</SelectItem>
+                      ))}
+                    </SelectContent>
+                  </Select>
+                </div>
+                <div className="flex items-end gap-2">
+                  <div className="space-y-1.5">
+                    <Label className="text-xs">码色</Label>
+                    <input
+                      type="color"
+                      className="h-9 w-12 cursor-pointer rounded border bg-background p-1"
+                      value={style.fgColor}
+                      onChange={(e) => { setStyle((s) => ({ ...s, fgColor: e.target.value }) as StyleState); setPresetId('custom') }}
+                    />
+                  </div>
+                  <div className="space-y-1.5">
+                    <Label className="text-xs">背景</Label>
+                    <input
+                      type="color"
+                      className="h-9 w-12 cursor-pointer rounded border bg-background p-1"
+                      value={style.bgColor}
+                      onChange={(e) => { setStyle((s) => ({ ...s, bgColor: e.target.value }) as StyleState); setPresetId('custom') }}
+                    />
+                  </div>
+                </div>
+                <div className="space-y-1.5">
+                  <Label>Logo(居中)</Label>
+                  <input
+                    ref={logoInputRef}
+                    type="file"
+                    accept="image/*"
+                    className="hidden"
+                    onChange={(e) => { handleLogo(e.target.files?.[0]); e.target.value = '' }}
+                  />
+                  <Button variant="outline" size="sm" onClick={() => logoInputRef.current?.click()}>
+                    上传 Logo
+                  </Button>
+                  {style.logo && (
+                    <Button variant="ghost" size="sm" className="text-destructive" onClick={() => setStyle((s) => ({ ...s, logo: null }) as StyleState)}>
+                      移除
+                    </Button>
+                  )}
+                </div>
+              </div>
+            </CardContent>
+          </Card>
+          </div>
 
           <Card className="h-fit">
             <CardHeader className="pb-4">
@@ -357,7 +450,7 @@ export default function Batch() {
               <div className="grid grid-cols-4 gap-3 sm:grid-cols-6 md:grid-cols-12">
                 {generated.slice(0, 12).map((c) => (
                   <div key={c.id} className="flex flex-col items-center gap-1">
-                    <PreviewQR value={getShareUrl(c.shareCode)} />
+                    <PreviewQR value={getShareUrl(c.shareCode)} style={style} />
                     <span className="w-full truncate text-center text-[10px] text-muted-foreground">#{c.serialNo}</span>
                   </div>
                 ))}
@@ -378,7 +471,7 @@ export default function Batch() {
               <div className="grid grid-cols-4 gap-3 sm:grid-cols-6 md:grid-cols-12">
                 {payloads.slice(0, 12).map((p, i) => (
                   <div key={i} className="flex flex-col items-center gap-1">
-                    <PreviewQR value={p} />
+                    <PreviewQR value={p} style={style} />
                     <span className="w-full truncate text-center text-[10px] text-muted-foreground">{safeName(items[i], i)}</span>
                   </div>
                 ))}

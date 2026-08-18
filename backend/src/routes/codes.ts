@@ -1,5 +1,7 @@
 import type { FastifyPluginAsync } from 'fastify'
 import { z } from 'zod'
+import jsQR from 'jsqr'
+import { Jimp } from 'jimp'
 import { db } from '../db'
 import type { QrCode } from '../db/schema'
 import { generateId, generateShareCode } from '../lib/share-code'
@@ -85,19 +87,73 @@ export const codesRoutes: FastifyPluginAsync = async (app) => {
     return collab ? { isOwner: false } : null
   }
 
-  // 列出当前用户的码(含与 collaborator 的共享码)
+  // 列出当前用户的码(含与 collaborator 的共享码): 支持搜索/筛选/排序/分页
   app.get('/', { onRequest: [app.authenticate] }, async (req) => {
+    const { q, type, folder, batch, sort, page, pageSize } = (req.query ?? {}) as {
+      q?: string; type?: string; folder?: string; batch?: string; sort?: string; page?: string; pageSize?: string
+    }
+    const where: string[] = ['(q.ownerUserId = @uid OR cc.userId = @uid)']
+    const params: Record<string, string | number> = { uid: req.user.sub }
+    if (q && q.trim()) {
+      where.push('(q.title LIKE @q OR q.type LIKE @q OR q.shareCode LIKE @q)')
+      params.q = `%${q.trim()}%`
+    }
+    if (type) { where.push('q.type = @type'); params.type = type }
+    if (folder) { where.push('q.folder = @folder'); params.folder = folder }
+    if (batch) { where.push('q.batchId = @batch'); params.batch = batch }
+    const orderBy =
+      sort === 'scans' ? 'q.scanCount DESC, q.createdAt DESC'
+      : sort === 'scans_asc' ? 'q.scanCount ASC'
+      : sort === 'title' ? 'q.title COLLATE NOCASE ASC'
+      : sort === 'oldest' ? 'q.createdAt ASC'
+      : 'q.createdAt DESC'
+    const size = Math.min(Math.max(Number(pageSize) || 50, 1), 200)
+    const cur = Math.max(Number(page) || 1, 1)
+    const base = `FROM qr_codes q LEFT JOIN code_collaborators cc ON cc.codeId = q.id WHERE ${where.join(' AND ')}`
+    const total = (db.prepare(`SELECT COUNT(DISTINCT q.id) AS c ${base}`).get(params) as { c: number }).c
     const rows = db
       .prepare(
-        `SELECT q.*, CASE WHEN q.ownerUserId = ? THEN 1 ELSE 0 END AS isOwner
-         FROM qr_codes q
-         LEFT JOIN code_collaborators cc ON cc.codeId = q.id
-         WHERE q.ownerUserId = ? OR cc.userId = ?
-         GROUP BY q.id
-         ORDER BY q.createdAt DESC`,
+        `SELECT q.*, CASE WHEN q.ownerUserId = @uid THEN 1 ELSE 0 END AS isOwner ${base}
+         GROUP BY q.id ORDER BY ${orderBy} LIMIT @limit OFFSET @offset`,
       )
-      .all(req.user.sub, req.user.sub, req.user.sub) as unknown as (QrCode & { isOwner: number })[]
-    return { codes: rows.map((r) => ({ ...toView(r), isOwner: r.isOwner === 1 })) }
+      .all({ ...params, limit: size, offset: (cur - 1) * size }) as unknown as (QrCode & { isOwner: number })[]
+    return { codes: rows.map((r) => ({ ...toView(r), isOwner: r.isOwner === 1 })), total, page: cur, pageSize: size }
+  })
+
+  // 批量操作: 移动分区 / 删除(删除仅属主的码)
+  app.post('/batch-ops', { onRequest: [app.authenticate] }, async (req, reply) => {
+    const parsed = z
+      .object({
+        ids: z.array(z.string().min(1)).min(1).max(500),
+        action: z.enum(['move', 'delete']),
+        folder: z.string().max(50).nullable().optional(),
+      })
+      .safeParse(req.body)
+    if (!parsed.success) return reply.code(400).send({ error: '参数错误' })
+    const { ids, action, folder } = parsed.data
+    let affected = 0
+    db.exec('BEGIN')
+    try {
+      for (const id of ids) {
+        const row = db.prepare('SELECT ownerUserId FROM qr_codes WHERE id = ?').get(id) as unknown as
+          | { ownerUserId: string }
+          | undefined
+        if (!row) continue
+        if (action === 'delete') {
+          if (row.ownerUserId !== req.user.sub) continue
+          db.prepare('DELETE FROM qr_codes WHERE id = ?').run(id)
+        } else {
+          if (row.ownerUserId !== req.user.sub && !accessInfo(id, req.user.sub)) continue
+          db.prepare('UPDATE qr_codes SET folder = ? WHERE id = ?').run(folder ?? null, id)
+        }
+        affected++
+      }
+      db.exec('COMMIT')
+    } catch (e) {
+      db.exec('ROLLBACK')
+      throw e
+    }
+    return { ok: true, affected }
   })
 
   // 创建码(shareCode 碰撞则重生成)
@@ -387,5 +443,20 @@ export const codesRoutes: FastifyPluginAsync = async (app) => {
     if (!a.isOwner) return reply.code(403).send({ error: '仅属主可管理协作者' })
     db.prepare('DELETE FROM code_collaborators WHERE codeId = ? AND userId = ?').run(req.params.id, req.params.uid)
     return { ok: true }
+  })
+
+  // 解码: 上传二维码图片识别内容(美化器「上传已有码再美化」入口)
+  app.post('/decode', { onRequest: [app.authenticate] }, async (req, reply) => {
+    const { imageBase64 } = (req.body ?? {}) as { imageBase64?: string }
+    if (!imageBase64) return reply.code(400).send({ error: '请提供 imageBase64' })
+    try {
+      const buf = Buffer.from(imageBase64.replace(/^data:image\/\w+;base64,/, ''), 'base64')
+      const img = await Jimp.read(buf)
+      const code = jsQR(new Uint8ClampedArray(img.bitmap.data), img.bitmap.width, img.bitmap.height)
+      if (!code?.data) return reply.code(422).send({ error: '未能识别出二维码' })
+      return { text: code.data }
+    } catch {
+      return reply.code(422).send({ error: '图片解析失败(支持 PNG/JPEG)' })
+    }
   })
 }
