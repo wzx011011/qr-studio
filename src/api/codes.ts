@@ -21,6 +21,8 @@ export interface QrRecord {
   webhookUrl: string | null
   taskFreq: string | null
   folder: string | null
+  pinned?: number
+  note?: string | null
   isOwner?: boolean
   createdAt: number
   updatedAt: number
@@ -40,6 +42,10 @@ export interface CreateCodeInput {
   webhookUrl?: string | null
   taskFreq?: string | null
   folder?: string | null
+  /** 置顶(1=列表最前) */
+  pinned?: number
+  /** 备注(仅管理用) */
+  note?: string | null
 }
 
 export interface ListCodesQuery {
@@ -50,6 +56,8 @@ export interface ListCodesQuery {
   sort?: 'newest' | 'oldest' | 'scans' | 'scans_asc' | 'title'
   page?: number
   pageSize?: number
+  /** true=只看回收站 */
+  trash?: boolean
 }
 
 export async function listCodes(query: ListCodesQuery = {}) {
@@ -61,6 +69,7 @@ export async function listCodes(query: ListCodesQuery = {}) {
   if (query.sort) qs.set('sort', query.sort)
   if (query.page) qs.set('page', String(query.page))
   if (query.pageSize) qs.set('pageSize', String(query.pageSize))
+  if (query.trash) qs.set('trash', '1')
   const s = qs.toString()
   return http<{ codes: QrRecord[]; total: number; page: number; pageSize: number }>(`/api/codes${s ? `?${s}` : ''}`)
 }
@@ -123,13 +132,51 @@ export async function deleteCode(id: string) {
 
 export interface StatsData {
   total: number
+  uniqueVisitors?: number
+  from?: number
+  to?: number
   daily: { d: string; c: number }[]
   device: { mobile: number; pc: number }
   cities: { city: string; c: number }[]
+  details?: { at: number; city: string | null; device: string }[]
 }
 
-export async function getStats(id: string) {
-  return http<StatsData>(`/api/codes/${id}/stats`)
+export async function getStats(id: string, range?: { from?: string; to?: string }) {
+  const qs = new URLSearchParams()
+  if (range?.from) qs.set('from', range.from)
+  if (range?.to) qs.set('to', range.to)
+  const s = qs.toString()
+  return http<StatsData>(`/api/codes/${id}/stats${s ? `?${s}` : ''}`)
+}
+
+/** 扫码明细导出 CSV(带 token 的 blob 下载) */
+export async function exportScansCsv(id: string, range?: { from?: string; to?: string }): Promise<Blob> {
+  const token = getToken()
+  const qs = new URLSearchParams()
+  if (range?.from) qs.set('from', range.from)
+  if (range?.to) qs.set('to', range.to)
+  const s = qs.toString()
+  const res = await fetch(`/api/codes/${id}/scans/export${s ? `?${s}` : ''}`, {
+    headers: token ? { Authorization: `Bearer ${token}` } : {},
+  })
+  if (!res.ok) throw new Error('导出失败')
+  return res.blob()
+}
+
+/** 回收站恢复 */
+export async function restoreCode(id: string) {
+  return http<{ ok: boolean }>(`/api/codes/${id}/restore`, { method: 'POST' })
+}
+
+export interface OpLog {
+  action: string
+  target: string | null
+  detail: string | null
+  createdAt: number
+}
+
+export async function getOpLogs() {
+  return http<{ logs: OpLog[] }>('/api/codes/op-logs')
 }
 
 export interface FormRecord {

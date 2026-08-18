@@ -48,6 +48,8 @@ const updateSchema = z.object({
   webhookUrl: z.string().url().max(500).nullable().optional(),
   taskFreq: z.enum(['daily', 'weekly']).nullable().optional(),
   folder: z.string().max(50).nullable().optional(),
+  pinned: z.number().int().min(0).max(1).optional(),
+  note: z.string().max(200).nullable().optional(),
 })
 
 function toView(row: QrCode) {
@@ -70,8 +72,26 @@ function toView(row: QrCode) {
     webhookUrl: row.webhookUrl,
     taskFreq: row.taskFreq ?? null,
     folder: row.folder ?? null,
+    pinned: row.pinned ?? 0,
+    note: row.note ?? null,
     createdAt: row.createdAt,
     updatedAt: row.updatedAt,
+  }
+}
+
+/** 操作日志(fire-and-forget,失败不影响业务) */
+function logOp(userId: string, action: string, target?: string, detail?: string) {
+  try {
+    db.prepare('INSERT INTO op_logs (id, userId, action, target, detail) VALUES (?, ?, ?, ?, ?)').run(
+      generateId(), userId, action, target ?? null, detail ?? null,
+    )
+    // 日志表只留最近 500 条/人
+    db.prepare(
+      `DELETE FROM op_logs WHERE userId = ? AND id NOT IN (
+         SELECT id FROM op_logs WHERE userId = ? ORDER BY createdAt DESC LIMIT 500)`,
+    ).run(userId, userId)
+  } catch {
+    /* ignore */
   }
 }
 
@@ -89,10 +109,12 @@ export const codesRoutes: FastifyPluginAsync = async (app) => {
 
   // 列出当前用户的码(含与 collaborator 的共享码): 支持搜索/筛选/排序/分页
   app.get('/', { onRequest: [app.authenticate] }, async (req) => {
-    const { q, type, folder, batch, sort, page, pageSize } = (req.query ?? {}) as {
-      q?: string; type?: string; folder?: string; batch?: string; sort?: string; page?: string; pageSize?: string
+    const { q, type, folder, batch, sort, page, pageSize, trash } = (req.query ?? {}) as {
+      q?: string; type?: string; folder?: string; batch?: string; sort?: string; page?: string; pageSize?: string; trash?: string
     }
     const where: string[] = ['(q.ownerUserId = @uid OR cc.userId = @uid)']
+    // 回收站: trash=1 只看已删, 否则只看正常
+    where.push(trash ? 'q.deletedAt IS NOT NULL' : 'q.deletedAt IS NULL')
     const params: Record<string, string | number> = { uid: req.user.sub }
     if (q && q.trim()) {
       where.push('(q.title LIKE @q OR q.type LIKE @q OR q.shareCode LIKE @q)')
@@ -106,7 +128,7 @@ export const codesRoutes: FastifyPluginAsync = async (app) => {
       : sort === 'scans_asc' ? 'q.scanCount ASC'
       : sort === 'title' ? 'q.title COLLATE NOCASE ASC'
       : sort === 'oldest' ? 'q.createdAt ASC'
-      : 'q.createdAt DESC'
+      : 'q.pinned DESC, q.createdAt DESC'
     const size = Math.min(Math.max(Number(pageSize) || 50, 1), 200)
     const cur = Math.max(Number(page) || 1, 1)
     const base = `FROM qr_codes q LEFT JOIN code_collaborators cc ON cc.codeId = q.id WHERE ${where.join(' AND ')}`
@@ -141,7 +163,11 @@ export const codesRoutes: FastifyPluginAsync = async (app) => {
         if (!row) continue
         if (action === 'delete') {
           if (row.ownerUserId !== req.user.sub) continue
-          db.prepare('DELETE FROM qr_codes WHERE id = ?').run(id)
+          db.prepare('UPDATE qr_codes SET deletedAt = ?, updatedAt = ? WHERE id = ?').run(
+            Math.floor(Date.now() / 1000),
+            Math.floor(Date.now() / 1000),
+            id,
+          )
         } else {
           if (row.ownerUserId !== req.user.sub && !accessInfo(id, req.user.sub)) continue
           db.prepare('UPDATE qr_codes SET folder = ? WHERE id = ?').run(folder ?? null, id)
@@ -195,6 +221,7 @@ export const codesRoutes: FastifyPluginAsync = async (app) => {
     )
 
     const created = db.prepare('SELECT * FROM qr_codes WHERE id = ?').get(id) as unknown as QrCode
+    logOp(req.user.sub, 'create', id, title ?? undefined)
     return { code: toView(created) }
   })
 
@@ -237,8 +264,8 @@ export const codesRoutes: FastifyPluginAsync = async (app) => {
       throw e
     }
 
-    return { batchId, batchName: batchName ?? null, count: created.length, codes: created }
-  })
+    logOp(req.user.sub, 'create', batchId, `批量生成 ${created.length} 个`)
+    return { batchId, batchName: batchName ?? null, count: created.length, codes: created }  })
 
   // 详情(属主或协作者)
   app.get<{ Params: { id: string } }>('/:id', { onRequest: [app.authenticate] }, async (req, reply) => {
@@ -249,20 +276,26 @@ export const codesRoutes: FastifyPluginAsync = async (app) => {
     return { code: toView(row) }
   })
 
-  // 统计:近 30 天扫码趋势 + 设备占比 + 地域分布(属主或协作者)
+  // 统计:自定义区间扫码趋势 + 设备占比 + 地域 + 去重人数 + 最近明细(属主或协作者)
   app.get<{ Params: { id: string } }>('/:id/stats', { onRequest: [app.authenticate] }, async (req, reply) => {
     if (!accessInfo(req.params.id, req.user.sub)) return reply.code(404).send({ error: '不存在' })
 
-    const since = Math.floor(Date.now() / 1000) - 30 * 86400
+    const { from, to } = (req.query ?? {}) as { from?: string; to?: string }
+    const toTs = to ? Math.floor(new Date(`${to}T23:59:59`).getTime() / 1000) : Math.floor(Date.now() / 1000)
+    const fromTs = from ? Math.floor(new Date(`${from}T00:00:00`).getTime() / 1000) : toTs - 30 * 86400
+    const range = 'codeId = ? AND createdAt >= ? AND createdAt <= ?'
+
     const daily = db
       .prepare(
         `SELECT date(createdAt, 'unixepoch', 'localtime') AS d, COUNT(*) AS c
-         FROM scans WHERE codeId = ? AND createdAt >= ?
+         FROM scans WHERE ${range}
          GROUP BY d ORDER BY d`,
       )
-      .all(req.params.id, since) as { d: string; c: number }[]
+      .all(req.params.id, fromTs, toTs) as { d: string; c: number }[]
 
-    const uas = db.prepare('SELECT ua FROM scans WHERE codeId = ?').all(req.params.id) as { ua: string | null }[]
+    const uas = db
+      .prepare(`SELECT ua FROM scans WHERE ${range}`)
+      .all(req.params.id, fromTs, toTs) as { ua: string | null }[]
     let mobile = 0
     let pc = 0
     for (const { ua } of uas) {
@@ -270,14 +303,67 @@ export const codesRoutes: FastifyPluginAsync = async (app) => {
       if (/Mobile|Android|iPhone|iPod/i.test(ua)) mobile++
       else pc++
     }
+    // 去重人数(按 IP 近似, 与总次数分开口径)
+    const uniq = db
+      .prepare(`SELECT COUNT(DISTINCT ip) AS c FROM scans WHERE ${range} AND ip IS NOT NULL`)
+      .get(req.params.id, fromTs, toTs) as { c: number }
     const cities = db
       .prepare(
         `SELECT city, COUNT(*) AS c FROM scans
-         WHERE codeId = ? AND city IS NOT NULL AND city != ''
+         WHERE codeId = ? AND city IS NOT NULL AND city != '' AND createdAt >= ? AND createdAt <= ?
          GROUP BY city ORDER BY c DESC LIMIT 10`,
       )
-      .all(req.params.id) as { city: string; c: number }[]
-    return { total: uas.length, daily, device: { mobile, pc }, cities }
+      .all(req.params.id, fromTs, toTs) as { city: string; c: number }[]
+    // 最近 100 条明细(时间/城市/设备)
+    const details = db
+      .prepare(
+        `SELECT createdAt, city, ua FROM scans WHERE ${range} ORDER BY createdAt DESC LIMIT 100`,
+      )
+      .all(req.params.id, fromTs, toTs) as { createdAt: number; city: string | null; ua: string | null }[]
+    return {
+      total: uas.length,
+      uniqueVisitors: uniq.c,
+      from: fromTs,
+      to: toTs,
+      daily,
+      device: { mobile, pc },
+      cities,
+      details: details.map((d) => ({
+        at: d.createdAt,
+        city: d.city,
+        device: d.ua ? (/Mobile|Android|iPhone|iPod/i.test(d.ua) ? '手机' : '电脑') : '未知',
+      })),
+    }
+  })
+
+  // 扫码明细导出 CSV(自定义区间)
+  app.get<{ Params: { id: string } }>('/:id/scans/export', { onRequest: [app.authenticate] }, async (req, reply) => {
+    if (!accessInfo(req.params.id, req.user.sub)) return reply.code(404).send({ error: '不存在' })
+    const { from, to } = (req.query ?? {}) as { from?: string; to?: string }
+    const toTs = to ? Math.floor(new Date(`${to}T23:59:59`).getTime() / 1000) : Math.floor(Date.now() / 1000)
+    const fromTs = from ? Math.floor(new Date(`${from}T00:00:00`).getTime() / 1000) : toTs - 30 * 86400
+    const rows = db
+      .prepare(
+        `SELECT createdAt, ip, city, ua FROM scans
+         WHERE codeId = ? AND createdAt >= ? AND createdAt <= ? ORDER BY createdAt DESC`,
+      )
+      .all(req.params.id, fromTs, toTs) as { createdAt: number; ip: string | null; city: string | null; ua: string | null }[]
+    logOp(req.user.sub, 'export-scans', req.params.id)
+    const esc = (v: unknown) => {
+      const s = v == null ? '' : String(v)
+      return /[",\n]/.test(s) ? `"${s.replace(/"/g, '""')}"` : s
+    }
+    const lines = rows.map((r) =>
+      [
+        new Date(r.createdAt * 1000).toLocaleString('zh-CN', { hour12: false }),
+        r.city ?? '',
+        r.ua ? (/Mobile|Android|iPhone|iPod/i.test(r.ua) ? '手机' : '电脑') : '',
+        r.ua ?? '',
+      ].map(esc).join(','),
+    )
+    reply.header('Content-Type', 'text/csv; charset=utf-8')
+    reply.header('Content-Disposition', `attachment; filename="scans-${req.params.id}.csv"`)
+    return '\ufeff' + ['时间,城市,设备,UA', ...lines].join('\n')
   })
 
   // 表单记录列表(属主或协作者)
@@ -392,6 +478,7 @@ export const codesRoutes: FastifyPluginAsync = async (app) => {
         r.redeemed ? '已核销' : '',
       ].join(',')
     })
+    logOp(req.user.sub, 'export', req.params.id, '导出表单记录 CSV')
     reply.header('Content-Type', 'text/csv; charset=utf-8')
     reply.header('Content-Disposition', `attachment; filename="records-${req.params.id}.csv"`)
     return '\ufeff' + [header, ...lines].join('\n')
@@ -420,21 +507,51 @@ export const codesRoutes: FastifyPluginAsync = async (app) => {
     if (d.webhookUrl !== undefined) { sets.push('webhookUrl = ?'); vals.push(d.webhookUrl ?? null) }
     if (d.taskFreq !== undefined) { sets.push('taskFreq = ?'); vals.push(d.taskFreq ?? null) }
     if (d.folder !== undefined) { sets.push('folder = ?'); vals.push(d.folder ?? null) }
+    if (d.pinned !== undefined) { sets.push('pinned = ?'); vals.push(d.pinned) }
+    if (d.note !== undefined) { sets.push('note = ?'); vals.push(d.note ?? null) }
     vals.push(req.params.id)
 
     db.prepare(`UPDATE qr_codes SET ${sets.join(', ')} WHERE id = ?`).run(...vals)
     const updated = db.prepare('SELECT * FROM qr_codes WHERE id = ?').get(req.params.id) as unknown as QrCode
+    logOp(req.user.sub, 'update', req.params.id, `改 ${Object.keys(d).join(',')}`)
     return { code: toView(updated) }
   })
 
-  // 删除(仅属主)
+  // 删除(仅属主) → 进回收站(软删除, 30 天可恢复)
   app.delete<{ Params: { id: string } }>('/:id', { onRequest: [app.authenticate] }, async (req, reply) => {
+    const row = db
+      .prepare('SELECT ownerUserId, title FROM qr_codes WHERE id = ?')
+      .get(req.params.id) as unknown as { ownerUserId: string; title: string | null } | undefined
+    if (!row || row.ownerUserId !== req.user.sub) return reply.code(404).send({ error: '不存在' })
+    db.prepare('UPDATE qr_codes SET deletedAt = ?, updatedAt = ? WHERE id = ?').run(
+      Math.floor(Date.now() / 1000),
+      Math.floor(Date.now() / 1000),
+      req.params.id,
+    )
+    logOp(req.user.sub, 'delete', req.params.id, row.title ?? undefined)
+    return { ok: true }
+  })
+
+  // 恢复(回收站 → 正常, 仅属主)
+  app.post<{ Params: { id: string } }>('/:id/restore', { onRequest: [app.authenticate] }, async (req, reply) => {
     const row = db
       .prepare('SELECT ownerUserId FROM qr_codes WHERE id = ?')
       .get(req.params.id) as unknown as { ownerUserId: string } | undefined
     if (!row || row.ownerUserId !== req.user.sub) return reply.code(404).send({ error: '不存在' })
-    db.prepare('DELETE FROM qr_codes WHERE id = ?').run(req.params.id)
+    db.prepare('UPDATE qr_codes SET deletedAt = NULL, updatedAt = ? WHERE id = ?').run(
+      Math.floor(Date.now() / 1000),
+      req.params.id,
+    )
+    logOp(req.user.sub, 'restore', req.params.id)
     return { ok: true }
+  })
+
+  // 操作日志(我的最近操作)
+  app.get('/op-logs', { onRequest: [app.authenticate] }, async (req) => {
+    const rows = db
+      .prepare('SELECT action, target, detail, createdAt FROM op_logs WHERE userId = ? ORDER BY createdAt DESC LIMIT 100')
+      .all(req.user.sub) as { action: string; target: string | null; detail: string | null; createdAt: number }[]
+    return { logs: rows }
   })
 
   // ==== 协作者管理(仅属主) ====

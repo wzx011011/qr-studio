@@ -1,9 +1,16 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import { useNavigate } from 'react-router'
 import QRCodeStyling from 'qr-code-styling'
-import { Copy, Trash2, Pencil, ExternalLink, BarChart3, ListChecks, QrCode as QrIcon, UserPlus, KeyRound, X, Palette, Search, CheckSquare, FolderInput } from 'lucide-react'
+import {
+  Copy, Trash2, Pencil, ExternalLink, BarChart3, ListChecks, QrCode as QrIcon, UserPlus, KeyRound, X, Palette, Search, CheckSquare, FolderInput,
+  Pin, PinOff, StickyNote, History as HistoryIcon, RotateCcw,
+} from 'lucide-react'
 import { toast } from 'sonner'
-import { listCodes, deleteCode, batchOps, listCollaborators, addCollaborator, removeCollaborator, type QrRecord, type Collaborator } from '@/api/codes'
+import {
+  listCodes, deleteCode, batchOps, updateCode, restoreCode, getOpLogs,
+  listCollaborators, addCollaborator, removeCollaborator,
+  type QrRecord, type Collaborator, type OpLog,
+} from '@/api/codes'
 import { getApiKey } from '@/api/auth'
 import { getShareUrl } from '@/lib/share'
 import { setHandoff } from '@/lib/beautify-store'
@@ -67,6 +74,57 @@ export default function Dashboard() {
   const [recordsFields, setRecordsFields] = useState<FormField[]>([])
   const [collabId, setCollabId] = useState<string | null>(null)
   const [apiOpen, setApiOpen] = useState(false)
+  // 回收站 / 操作日志
+  const [trashOpen, setTrashOpen] = useState(false)
+  const [trashCodes, setTrashCodes] = useState<QrRecord[]>([])
+  const [logsOpen, setLogsOpen] = useState(false)
+  const [logs, setLogs] = useState<OpLog[]>([])
+
+  const loadTrash = useCallback(() => {
+    listCodes({ trash: true, pageSize: 100 })
+      .then(({ codes }) => setTrashCodes(codes))
+      .catch(() => {})
+  }, [])
+
+  const openLogs = useCallback(() => {
+    setLogsOpen(true)
+    getOpLogs()
+      .then(({ logs }) => setLogs(logs))
+      .catch(() => setLogs([]))
+  }, [])
+
+  const onRestore = async (c: QrRecord) => {
+    try {
+      await restoreCode(c.id)
+      setTrashCodes((cs) => cs.filter((x) => x.id !== c.id))
+      toast.success(`已恢复「${c.title || CONTENT_TYPE_LABELS[c.type]}」`)
+      load(1)
+    } catch (e) {
+      toast.error(e instanceof ApiError ? e.message : '恢复失败')
+    }
+  }
+
+  const onPin = async (c: QrRecord) => {
+    try {
+      await updateCode(c.id, { pinned: c.pinned ? 0 : 1 })
+      setCodes((cs) => cs.map((x) => (x.id === c.id ? { ...x, pinned: c.pinned ? 0 : 1 } : x)))
+      toast.success(c.pinned ? '已取消置顶' : '已置顶')
+    } catch (e) {
+      toast.error(e instanceof ApiError ? e.message : '操作失败')
+    }
+  }
+
+  const onNote = async (c: QrRecord) => {
+    const note = window.prompt('备注(仅自己可见,如「贴在 3 号仓库货架」)', c.note ?? '')
+    if (note === null) return
+    try {
+      await updateCode(c.id, { note: note.trim() || null })
+      setCodes((cs) => cs.map((x) => (x.id === c.id ? { ...x, note: note.trim() || null } : x)))
+      toast.success(note.trim() ? '备注已保存' : '备注已清空')
+    } catch (e) {
+      toast.error(e instanceof ApiError ? e.message : '保存失败')
+    }
+  }
 
   const load = useCallback(
     async (p = 1, append = false) => {
@@ -133,7 +191,7 @@ export default function Dashboard() {
   }
 
   const onDelete = async (c: QrRecord) => {
-    if (!window.confirm(`删除「${c.title || CONTENT_TYPE_LABELS[c.type]}」?此操作不可撤销。`)) return
+    if (!window.confirm(`删除「${c.title || CONTENT_TYPE_LABELS[c.type]}」?将移入回收站,30 天内可恢复。`)) return
     try {
       await deleteCode(c.id)
       setCodes((cs) => cs.filter((x) => x.id !== c.id))
@@ -209,6 +267,12 @@ export default function Dashboard() {
           <div className="flex items-center gap-2">
             <Button onClick={() => navigate('/')} className="bg-emerald-600 hover:bg-emerald-700">
               <QrIcon className="mr-1.5 h-4 w-4" /> 新建二维码
+            </Button>
+            <Button variant="outline" onClick={() => { setTrashOpen(true); loadTrash() }}>
+              <Trash2 className="mr-1.5 h-4 w-4" /> 回收站
+            </Button>
+            <Button variant="outline" onClick={openLogs}>
+              <HistoryIcon className="mr-1.5 h-4 w-4" /> 日志
             </Button>
             <Button variant="outline" onClick={() => setApiOpen(true)}>
               <KeyRound className="mr-1.5 h-4 w-4" /> API
@@ -379,13 +443,21 @@ export default function Dashboard() {
                         <QRThumb value={getShareUrl(c.shareCode)} />
                       )}
                       <div className="min-w-0 flex-1">
-                        <p className="truncate font-medium">{c.title || CONTENT_TYPE_LABELS[c.type]}</p>
+                        <p className="truncate font-medium">
+                          {!!c.pinned && <Pin className="mr-1 inline h-3.5 w-3.5 text-emerald-600" />}
+                          {c.title || CONTENT_TYPE_LABELS[c.type]}
+                        </p>
                         <p className="text-xs text-muted-foreground">
                           {CONTENT_TYPE_LABELS[c.type]} · 扫码 {c.scanCount} 次
                         </p>
                         <p className="mt-1 text-xs text-muted-foreground">
                           {new Date(c.createdAt * 1000).toLocaleString()}
                         </p>
+                        {c.note && (
+                          <p className="mt-1 truncate rounded bg-amber-50 px-1.5 py-0.5 text-[10px] text-amber-700" title={c.note}>
+                            📝 {c.note}
+                          </p>
+                        )}
                       </div>
                     </div>
                     <div className="flex flex-wrap gap-2">
@@ -440,9 +512,31 @@ export default function Dashboard() {
                             </Button>
                           )}
                           {c.isOwner !== false ? (
-                            <Button size="sm" variant="outline" className="text-destructive" onClick={() => onDelete(c)}>
-                              <Trash2 className="h-3.5 w-3.5" />
-                            </Button>
+                            <>
+                              <Button
+                                size="sm"
+                                variant="ghost"
+                                className={`h-7 w-7 p-0 ${c.pinned ? 'text-emerald-600' : 'text-muted-foreground'}`}
+                                aria-label={c.pinned ? '取消置顶' : '置顶'}
+                                title={c.pinned ? '取消置顶' : '置顶'}
+                                onClick={() => onPin(c)}
+                              >
+                                {c.pinned ? <PinOff className="h-3.5 w-3.5" /> : <Pin className="h-3.5 w-3.5" />}
+                              </Button>
+                              <Button
+                                size="sm"
+                                variant="ghost"
+                                className={`h-7 w-7 p-0 ${c.note ? 'text-amber-600' : 'text-muted-foreground'}`}
+                                aria-label="备注"
+                                title="备注"
+                                onClick={() => onNote(c)}
+                              >
+                                <StickyNote className="h-3.5 w-3.5" />
+                              </Button>
+                              <Button size="sm" variant="outline" className="text-destructive" onClick={() => onDelete(c)}>
+                                <Trash2 className="h-3.5 w-3.5" />
+                              </Button>
+                            </>
                           ) : (
                             <span className="self-center text-[10px] text-muted-foreground">共享码</span>
                           )}
@@ -473,6 +567,60 @@ export default function Dashboard() {
       <RecordsDialog codeId={recordsId || ''} fields={recordsFields} open={!!recordsId} onOpenChange={(v) => !v && setRecordsId(null)} />
       <CollabDialog codeId={collabId || ''} open={!!collabId} onOpenChange={(v) => !v && setCollabId(null)} />
       <ApiKeyDialog open={apiOpen} onOpenChange={setApiOpen} />
+      {/* 回收站: 软删除 30 天可恢复 */}
+      <Dialog open={trashOpen} onOpenChange={setTrashOpen}>
+        <DialogContent className="max-h-[80vh] max-w-lg overflow-auto">
+          <DialogHeader>
+            <DialogTitle>回收站({trashCodes.length})</DialogTitle>
+          </DialogHeader>
+          {trashCodes.length === 0 ? (
+            <p className="py-8 text-center text-sm text-muted-foreground">回收站是空的(删除的码保留 30 天)</p>
+          ) : (
+            <div className="space-y-2">
+              {trashCodes.map((c) => (
+                <div key={c.id} className="flex items-center justify-between gap-2 rounded-lg border p-2.5 text-sm">
+                  <div className="min-w-0">
+                    <p className="truncate font-medium">{c.title || CONTENT_TYPE_LABELS[c.type]}</p>
+                    <p className="text-xs text-muted-foreground">
+                      {CONTENT_TYPE_LABELS[c.type]} · 删除于 {new Date(c.createdAt * 1000).toLocaleDateString()}
+                    </p>
+                  </div>
+                  <Button size="sm" variant="outline" onClick={() => onRestore(c)}>
+                    <RotateCcw className="mr-1 h-3.5 w-3.5" /> 恢复
+                  </Button>
+                </div>
+              ))}
+            </div>
+          )}
+        </DialogContent>
+      </Dialog>
+      {/* 操作日志 */}
+      <Dialog open={logsOpen} onOpenChange={setLogsOpen}>
+        <DialogContent className="max-h-[80vh] max-w-lg overflow-auto">
+          <DialogHeader>
+            <DialogTitle>操作日志(最近 100 条)</DialogTitle>
+          </DialogHeader>
+          {logs.length === 0 ? (
+            <p className="py-8 text-center text-sm text-muted-foreground">暂无操作记录</p>
+          ) : (
+            <div className="space-y-1 text-xs">
+              {logs.map((l, i) => (
+                <div key={i} className="flex items-center gap-2 rounded px-2 py-1 odd:bg-muted/40">
+                  <span className="w-32 shrink-0 text-muted-foreground">
+                    {new Date(l.createdAt * 1000).toLocaleString('zh-CN', { hour12: false })}
+                  </span>
+                  <span className={`w-14 shrink-0 font-medium ${l.action === 'delete' ? 'text-destructive' : l.action === 'create' ? 'text-emerald-600' : ''}`}>
+                    {l.action === 'create' ? '创建' : l.action === 'update' ? '编辑' : l.action === 'delete' ? '删除' : l.action === 'restore' ? '恢复' : '导出'}
+                  </span>
+                  <span className="min-w-0 flex-1 truncate text-muted-foreground">
+                    {l.detail || l.target || ''}
+                  </span>
+                </div>
+              ))}
+            </div>
+          )}
+        </DialogContent>
+      </Dialog>
       {/* 批量移动分区弹窗 */}
       <Dialog open={moveOpen} onOpenChange={setMoveOpen}>
         <DialogContent className="max-w-sm">

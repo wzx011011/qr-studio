@@ -35,6 +35,12 @@ export interface QrCode {
   taskFreq?: string | null
   /** 分区/文件夹名 */
   folder?: string | null
+  /** 回收站: 软删除时间(null=正常) */
+  deletedAt?: number | null
+  /** 置顶(1=置顶,列表最前) */
+  pinned?: number
+  /** 备注(仅管理用,不下发落地页) */
+  note?: string | null
   createdAt: number
   updatedAt: number
 }
@@ -263,5 +269,25 @@ export function initSchema() {
   if (!columnExists('qr_codes', 'folder')) db.exec(`ALTER TABLE qr_codes ADD COLUMN folder TEXT`)
   db.exec(
     'CREATE UNIQUE INDEX IF NOT EXISTS idx_users_openid ON users(openid) WHERE openid IS NOT NULL',
+  )
+  // 回收站(软删除) + 置顶 + 备注
+  if (!columnExists('qr_codes', 'deletedAt')) db.exec(`ALTER TABLE qr_codes ADD COLUMN deletedAt INTEGER`)
+  if (!columnExists('qr_codes', 'pinned')) db.exec(`ALTER TABLE qr_codes ADD COLUMN pinned INTEGER NOT NULL DEFAULT 0`)
+  if (!columnExists('qr_codes', 'note')) db.exec(`ALTER TABLE qr_codes ADD COLUMN note TEXT`)
+  // 操作日志
+  db.exec(`
+    CREATE TABLE IF NOT EXISTS op_logs (
+      id TEXT PRIMARY KEY,
+      userId TEXT NOT NULL,
+      action TEXT NOT NULL,
+      target TEXT,
+      detail TEXT,
+      createdAt INTEGER NOT NULL DEFAULT (unixepoch())
+    );
+    CREATE INDEX IF NOT EXISTS idx_op_logs_user ON op_logs(userId);
+  `)
+  // 回收站自动清理: 软删除超 30 天的彻底删除(启动时执行)
+  db.prepare(`DELETE FROM qr_codes WHERE deletedAt IS NOT NULL AND deletedAt < ?`).run(
+    Math.floor(Date.now() / 1000) - 30 * 86400,
   )
 }

@@ -8,13 +8,13 @@ import { bumpScanNotification, pushNotification } from './notifications'
 
 export const shareRoutes: FastifyPluginAsync = async (app) => {
   // 公开:获取码内容(扫码落地页数据)
-  // 密码保护/已过期/达上限时不返回 content,由相应解锁/提示页处理
+  // 密码保护/已过期/达上限时不返回 content,由相应解锁/提示页处理;回收站(软删除)的码不可访问
   app.get<{ Params: { code: string } }>('/:code', async (req, reply) => {
     const row = db
       .prepare(
         `SELECT q.*, u.plan AS ownerPlan, u.brandName AS ownerBrandName
          FROM qr_codes q JOIN users u ON u.id = q.ownerUserId
-         WHERE q.shareCode = ?`,
+         WHERE q.shareCode = ? AND q.deletedAt IS NULL`,
       )
       .get(req.params.code) as unknown as (QrCode & { ownerPlan: string; ownerBrandName: string | null }) | undefined
     if (!row) return reply.code(404).send({ error: '码不存在或已删除' })
@@ -95,7 +95,7 @@ export const shareRoutes: FastifyPluginAsync = async (app) => {
   // 公开:记录一次扫码访问(落地页打开时调用); 达上限则不再累计
   app.post<{ Params: { code: string } }>('/:code/scan', async (req, reply) => {
     const row = db
-      .prepare('SELECT id, scanCount, scanLimit FROM qr_codes WHERE shareCode = ?')
+      .prepare('SELECT id, scanCount, scanLimit FROM qr_codes WHERE shareCode = ? AND deletedAt IS NULL')
       .get(req.params.code) as unknown as
       | { id: string; scanCount: number; scanLimit: number | null }
       | undefined
@@ -137,7 +137,7 @@ export const shareRoutes: FastifyPluginAsync = async (app) => {
   // 公开:表单提交(仅 form 类型码)
   app.post<{ Params: { code: string } }>('/:code/submit', async (req, reply) => {
     const row = db
-      .prepare('SELECT id, type, content, webhookUrl FROM qr_codes WHERE shareCode = ?')
+      .prepare('SELECT id, type, content, webhookUrl FROM qr_codes WHERE shareCode = ? AND deletedAt IS NULL')
       .get(req.params.code) as unknown as
       | { id: string; type: string; content: string | null; webhookUrl: string | null }
       | undefined
@@ -300,7 +300,7 @@ export const shareRoutes: FastifyPluginAsync = async (app) => {
   // 公开:落地页「最近记录」(动态档案; 仅 settings.publicRecords 开启时, 且只回已通过记录)
   app.get<{ Params: { code: string } }>('/:code/records', async (req, reply) => {
     const row = db
-      .prepare('SELECT id, type, content FROM qr_codes WHERE shareCode = ?')
+      .prepare('SELECT id, type, content FROM qr_codes WHERE shareCode = ? AND deletedAt IS NULL')
       .get(req.params.code) as unknown as { id: string; type: string; content: string | null } | undefined
     if (!row || row.type !== 'form') return reply.code(404).send({ error: '码不存在' })
 
@@ -357,7 +357,7 @@ export const shareRoutes: FastifyPluginAsync = async (app) => {
     if (!question || !question.trim()) return reply.code(400).send({ error: '请输入问题' })
 
     const row = db
-      .prepare('SELECT title, type, content FROM qr_codes WHERE shareCode = ?')
+      .prepare('SELECT title, type, content FROM qr_codes WHERE shareCode = ? AND deletedAt IS NULL')
       .get(req.params.code) as { title: string | null; type: string; content: string | null } | undefined
     if (!row) return reply.code(404).send({ error: '码不存在' })
 
@@ -385,7 +385,7 @@ export const shareRoutes: FastifyPluginAsync = async (app) => {
     if (!rateLimit(`fill:${req.ip}`)) return reply.code(429).send({ error: '操作太频繁,请稍后再试' })
     const { hint } = (req.body ?? {}) as { hint?: string }
     const row = db
-      .prepare('SELECT title, content FROM qr_codes WHERE shareCode = ?')
+      .prepare('SELECT title, content FROM qr_codes WHERE shareCode = ? AND deletedAt IS NULL')
       .get(req.params.code) as { title: string | null; content: string | null } | undefined
     if (!row) return reply.code(404).send({ error: '码不存在' })
     const fields = row.content
