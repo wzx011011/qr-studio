@@ -22,11 +22,23 @@
       <view class="card-title">网址</view>
       <view class="field"><input class="field-input" value="{{editText}}" bindinput="onEditText" /></view>
     </view>
-    <view wx:elif="{{type==='file'}}" class="card">
-      <view class="cell">
-        <view class="cell-main"><view class="cell-title">文件</view></view>
-        <view class="cell-value clip">{{fileName || '—'}}</view>
+    <view wx:elif="{{type==='file'}}" class="card form-card">
+      <view class="card-title">文件</view>
+      <view wx:for="{{fileList}}" wx:key="url" class="edit-file-item">
+        <view class="edit-file-main">
+          <text class="edit-file-name">{{item.name}}</text>
+          <text class="muted edit-file-size">{{item.size}} 字节</text>
+        </view>
       </view>
+      <view class="file-pick" hover-class="cell-hover" bindtap="chooseReplacementFile">
+        <view class="ic c-gray">📄</view>
+        <view class="cell-main">
+          <view class="cell-title">重新选择文件</view>
+          <view class="cell-sub">替换后保存,二维码地址保持不变</view>
+        </view>
+        <view class="cell-arrow">›</view>
+      </view>
+      <button class="btn-main gen-btn" hover-class="btn-hover" bindtap="saveReplacementFile" loading="{{saving}}">上传并更新原二维码</button>
     </view>
     <view wx:elif="{{type==='page'}}" class="card form-card">
       <view class="card-title">内容区块(扫码展示的图文)</view>

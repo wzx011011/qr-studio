@@ -1,4 +1,5 @@
 const { getCode, updateCode } = require('../../api/codes')
+const { uploadFile } = require('../../api/upload')
 const { drawQR, getCanvasNode } = require('../../utils/qr-canvas')
 const { buildPayload } = require('../../utils/payload')
 const { shareUrl } = require('../../config/index')
@@ -18,6 +19,9 @@ Page({
     content: null,
     style: null,
     fileName: '',
+    fileSize: 0,
+    filePath: '',
+    fileList: [],
     shareCode: '',
     editText: '',
     pageBlocks: [],
@@ -50,6 +54,14 @@ Page({
             code.style || {},
           ),
           fileName: code.fileName || '',
+          fileSize: code.fileSize || 0,
+          filePath: '',
+          fileList: ((content.files && Array.isArray(content.files)) ? content.files : (code.fileUrl ? [{ url: code.fileUrl, name: code.fileName || '文件', size: code.fileSize || 0 }] : [])).map((f) => ({
+            url: f.url,
+            name: f.name || '文件',
+            size: f.size || 0,
+            path: '',
+          })),
           shareCode: code.shareCode,
           editText,
           pageBlocks: (content.blocks || []).map((b) => Object.assign({}, b)),
@@ -72,6 +84,59 @@ Page({
     else if (this.data.type === 'url') content.url = e.detail.value
     this.setData({ editText: e.detail.value, content })
     this.render()
+  },
+
+  chooseReplacementFile() {
+    wx.showActionSheet({
+      itemList: ['📁 从微信聊天选择文件', '🖼️ 从相册选择图片/视频'],
+      success: (r) => {
+        if (r.tapIndex === 0) {
+          wx.chooseMessageFile({
+            count: 1,
+            success: (res) => {
+              const f = res.tempFiles && res.tempFiles[0]
+              if (f) this.setData({ filePath: f.path, fileName: f.name, fileSize: f.size })
+            },
+          })
+        } else {
+          wx.chooseMedia({
+            count: 1,
+            mediaType: ['image', 'video'],
+            success: (res) => {
+              const f = res.tempFiles && res.tempFiles[0]
+              if (f) this.setData({ filePath: f.tempFilePath, fileName: f.fileType === 'video' ? '相册视频.mp4' : '相册图片.jpg', fileSize: f.size })
+            },
+          })
+        }
+      },
+    })
+  },
+
+  saveReplacementFile() {
+    if (!this.data.filePath) {
+      wx.showToast({ title: '请先选择新文件', icon: 'none' })
+      return
+    }
+    wx.showLoading({ title: '上传并更新', mask: true })
+    uploadFile(this.data.filePath, this.data.fileName)
+      .then((up) => {
+        const item = { url: up.fileUrl, name: up.fileName || this.data.fileName, size: up.fileSize || this.data.fileSize }
+        return updateCode(this.data.id, {
+          fileUrl: item.url,
+          fileName: item.name,
+          fileSize: item.size,
+          content: { files: [item] },
+        }).then(() => item)
+      })
+      .then((item) => {
+        wx.hideLoading()
+        this.setData({ fileName: item.name, fileSize: item.size, filePath: '', fileList: [item] })
+        wx.showToast({ title: '原二维码文件已更新', icon: 'success' })
+      })
+      .catch((e) => {
+        wx.hideLoading()
+        wx.showToast({ title: (e && e.message) || '更新失败', icon: 'none' })
+      })
   },
 
   // ---------- 样式编辑器事件(独立美化编辑器页返回后应用) ----------

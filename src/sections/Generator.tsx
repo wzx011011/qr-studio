@@ -755,8 +755,8 @@ export default function Generator() {
                   文件列表（{fileMetas.length} 个，可删除后重新生成）:
                 </p>
                 {fileMetas.map((m, i) => (
-                  <div key={i} className="flex items-center justify-between gap-2">
-                    <p className="min-w-0 truncate font-medium">{m.fileName}</p>
+                  <div key={i} className="flex items-start justify-between gap-2">
+                    <p className="min-w-0 flex-1 break-words font-medium">{m.fileName}</p>
                     <div className="flex shrink-0 items-center gap-1">
                       <span className="text-xs text-muted-foreground">{formatFileSize(m.fileSize)}</span>
                       <Button

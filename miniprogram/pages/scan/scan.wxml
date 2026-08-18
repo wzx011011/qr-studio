@@ -19,6 +19,16 @@
       <view class="live-title">{{liveMeta.title || '未命名活码'}}</view>
       <view class="muted">{{liveMeta.typeLabel}} · 已被扫 {{liveMeta.scanCount}} 次</view>
       <view wx:if="{{liveMeta.descText}}" class="live-desc" user-select>{{liveMeta.descText}}</view>
+      <block wx:if="{{liveMeta.files && liveMeta.files.length}}">
+        <view class="scan-files-title">文件列表(点击预览,再下载)</view>
+        <view wx:for="{{liveMeta.files}}" wx:key="url" class="scan-file-item">
+          <view class="scan-file-main" data-url="{{item.url}}" data-name="{{item.name}}" bindtap="previewFile">
+            <text class="scan-file-name">{{item.name}}</text>
+            <text class="muted scan-file-size">{{item.size}} 字节</text>
+          </view>
+          <button class="btn-mini scan-file-download" data-url="{{item.url}}" data-name="{{item.name}}" catchtap="downloadFile">下载</button>
+        </view>
+      </block>
       <image wx:if="{{liveMeta.coverUrl}}" src="{{liveMeta.coverUrl}}" mode="widthFix" class="live-img" />
     </view>
 

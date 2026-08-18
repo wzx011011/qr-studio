@@ -173,10 +173,10 @@ function renderContent(d: ShareData, code: string) {
             )}`
             return (
               <div key={i} className="space-y-3 rounded-lg border p-3">
-                <div className="flex items-center gap-3">
+                  <div className="flex items-start gap-3">
                   <FileText className="h-8 w-8 shrink-0 text-emerald-600" />
-                  <div className="min-w-0">
-                    <p className="truncate font-medium">{f.name}</p>
+                  <div className="min-w-0 flex-1">
+                    <p className="break-words font-medium">{f.name}</p>
                     {!!f.size && <p className="text-xs text-muted-foreground">{formatFileSize(f.size)}</p>}
                   </div>
                 </div>

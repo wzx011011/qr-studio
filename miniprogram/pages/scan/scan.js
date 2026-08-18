@@ -80,6 +80,15 @@ Page({
           title: code.title,
           typeLabel: TYPE_LABELS[code.type] || code.type,
           scanCount: code.scanCount,
+          files: [],
+        }
+        if (code.type === 'file') {
+          const list = code.content && Array.isArray(code.content.files) ? code.content.files : []
+          meta.files = (list.length ? list : code.fileUrl ? [{ url: code.fileUrl, name: code.fileName || '文件', size: code.fileSize || 0 }] : []).map((f) => ({
+            url: /^https?:\/\//i.test(f.url) ? f.url : BASE_URL + f.url,
+            name: f.name || '文件',
+            size: f.size || 0,
+          }))
         }
         // 图文码:取首段文本和首图做摘要
         if (code.type === 'page' && code.content && Array.isArray(code.content.blocks)) {
@@ -111,6 +120,50 @@ Page({
     wx.setClipboardData({
       data: this.data.result,
       success: () => wx.showToast({ title: '已复制', icon: 'success' }),
+    })
+  },
+
+  previewFile(e) {
+    const url = e.currentTarget.dataset.url
+    const name = e.currentTarget.dataset.name || '文件'
+    this.fetchFile(url, name, false)
+  },
+
+  downloadFile(e) {
+    const url = e.currentTarget.dataset.url
+    const name = e.currentTarget.dataset.name || '文件'
+    this.fetchFile(url, name, true)
+  },
+
+  fetchFile(url, name, saveAfterPreview) {
+    wx.showLoading({ title: '打开文件', mask: true })
+    wx.downloadFile({
+      url,
+      success: (res) => {
+        wx.hideLoading()
+        if (res.statusCode !== 200) {
+          wx.showToast({ title: '文件打开失败', icon: 'none' })
+          return
+        }
+        const ext = String(name).toLowerCase().split('.').pop() || ''
+        if (['png', 'jpg', 'jpeg', 'gif', 'webp', 'bmp', 'heic'].indexOf(ext) >= 0) {
+          wx.previewImage({ current: res.tempFilePath, urls: [res.tempFilePath] })
+          return
+        }
+        wx.openDocument({
+          filePath: res.tempFilePath,
+          showMenu: true,
+          fileType: ext || undefined,
+          success: () => {
+            if (saveAfterPreview) wx.showToast({ title: '已打开,可在文件预览中保存', icon: 'none' })
+          },
+          fail: () => wx.showToast({ title: '当前文件类型暂不支持预览', icon: 'none' }),
+        })
+      },
+      fail: () => {
+        wx.hideLoading()
+        wx.showToast({ title: '文件下载失败', icon: 'none' })
+      },
     })
   },
 
